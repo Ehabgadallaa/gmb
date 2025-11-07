@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="ar">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>إدارة الناقلين</title>
+    <style>
+        :root {
+            --accent: #ff8c42
+        }
+
+        * {
+            box-sizing: border-box;
+            font-family: Segoe UI, Tahoma, Arial, sans-serif
+        }
+
+        body {
+            background: #f4f6f8;
+            padding: 18px;
+            direction: rtl;
+            color: #222
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: #fff;
+            padding: 18px;
+            border: 1px solid #ddd;
+            border-radius: 8px
+        }
+
+        h1 {
+            text-align: center;
+            color: var(--accent);
+            margin: 0 0 14px 0
+        }
+
+        .row {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+            align-items: flex-end
+        }
+
+        label {
+            flex: 1 1 220px;
+            min-width: 160px;
+            display: flex;
+            flex-direction: column;
+            font-size: 13px
+        }
+
+        input,
+        select {
+            margin-top: 8px;
+            padding: 10px;
+            border: 1px solid #cfcfcf;
+            border-radius: 6px;
+            background: #fbfbfb
+        }
+
+        input:required {
+            border-left: 3px solid #ff8c42
+        }
+
+        input:required:invalid {
+            border-left: 3px solid #dc3545
+        }
+
+        .actions {
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+            margin-top: 20px
+        }
+
+        button {
+            padding: 9px 14px;
+            border: 0;
+            background: var(--accent);
+            color: #fff;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: opacity 0.3s
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed
+        }
+
+        button[type="reset"] {
+            background: #888
+        }
+
+        .btn-success {
+            background: #28a745
+        }
+
+        .btn-secondary {
+            background: #666
+        }
+
+        .btn-primary {
+            background: #3f51b5
+        }
+
+        .carrier-list {
+            margin-top: 30px
+        }
+
+        .carrier-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            margin-bottom: 8px;
+            background: #f9f9f9
+        }
+
+        .carrier-item:hover {
+            background: #f0f0f0
+        }
+
+        .carrier-item.inactive {
+            background: #ffe6e6;
+            opacity: 0.7
+        }
+
+        .carrier-item.inactive .carrier-name {
+            text-decoration: line-through;
+            color: #999
+        }
+
+        .toggle-btn {
+            background: #ffc107;
+            color: #212529;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            margin-left: 5px
+        }
+
+        .toggle-btn:hover {
+            background: #e0a800
+        }
+
+        .toggle-btn.activate {
+            background: #28a745;
+            color: white
+        }
+
+        .toggle-btn.activate:hover {
+            background: #218838
+        }
+
+        .carrier-id {
+            font-size: 11px;
+            color: #666;
+            margin-left: 10px
+        }
+
+        .status {
+            text-align: center;
+            margin: 10px 0;
+            padding: 10px;
+            border-radius: 6px;
+            display: none
+        }
+
+        .status.show {
+            display: block
+        }
+
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb
+        }
+
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            color: #666
+        }
+
+        .loading.show {
+            display: block
+        }
+    </style>
+</head>
+
+<body>
+    <main class="container">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+            <div style="display:flex;gap:10px;">
+             
+                   <button class="menu-button primary" onclick="navigateTo('index')">
+        <i class="fas fa-plus"></i>
+        <span>شاشة الادخال</span>
+      </button>
+           
+            </div>
+           
+            <h1 style="margin:0">إدارة الناقلين</h1>
+        </div>
+
+        <form id="carrierForm">
+            <div class="row">
+                <label style="max-width:50%">
+                    <span style="display:flex;gap:10px;">
+                        اسم الناقل
+                        <span style="color:red">*</span>
+                    </span>
+                    <input name="carrierName" type="text" required placeholder="أدخل اسم الناقل">
+                </label>
+            </div>
+
+            <div class="actions">
+                <button type="button" id="addCarrierBtn" class="btn-success">
+                    إضافة ناقل
+                </button>
+                <button type="reset" class="btn-secondary">
+                    إعادة تعيين
+                </button>
+            </div>
+        </form>
+
+        <div id="status" class="status"></div>
+        <div id="loading" class="loading">جاري التحميل...</div>
+
+        <div class="carrier-list">
+            <h3>قائمة الناقلين الحاليين:</h3>
+            <div id="carriersList">
+                <!-- سيتم تحميل قائمة الناقلين هنا -->
+            </div>
+        </div>
+    </main>
+
+    <script>
+    
+     function navigateTo(page) {
+      google.script.run.withSuccessHandler(function (url) {
+        if (url) {
+          const baseUrl = url.split('?')[0]; // Remove any existing parameters
+          window.top.location.href = baseUrl + '?page=' + page;
+        }
+      }).withFailureHandler(function (error) {
+        console.error('Error getting URL:', error);
+        // Fallback: try to navigate using current URL
+        const currentUrl = window.location.href.split('?')[0];
+        window.top.location.href = currentUrl + '?page=' + page;
+      }).getScriptUrl();
+    }
+
+    function fillSelect(sel, items, placeholder){
+      if (!sel) return;
+      sel.innerHTML = '';
+      const ph = document.createElement('option'); 
+      ph.value = ''; 
+      ph.textContent = placeholder || '-- اختر --'; 
+      sel.appendChild(ph);
+      (items || []).forEach(i => {
+        const o = document.createElement('option');
+        o.value = i;
+        o.textContent = i;
+        sel.appendChild(o);
+      });
+    }
+        function showStatus(message, type) {
+            const statusEl = document.getElementById('status');
+            statusEl.textContent = message;
+            statusEl.className = `status show ${type}`;
+            setTimeout(() => {
+                statusEl.className = 'status';
+            }, 5000);
+        }
+
+        function showLoading(show) {
+            const loadingEl = document.getElementById('loading');
+            loadingEl.className = show ? 'loading show' : 'loading';
+        }
+
+        function loadCarriers() {
+            showLoading(true);
+            google.script.run
+                .withSuccessHandler(function (carriers) {
+                    showLoading(false);
+                    displayCarriers(carriers || []);
+                })
+                .withFailureHandler(function (error) {
+                    showLoading(false);
+                    console.error('Error loading carriers:', error);
+                    showStatus('فشل في تحميل قائمة الناقلين', 'error');
+                })
+                .getAllCarriers();
+        }
+
+        function displayCarriers(carriers) {
+            const listEl = document.getElementById('carriersList');
+            if (carriers.length === 0) {
+                listEl.innerHTML = '<p style="text-align:center;color:#666;">لا توجد ناقلين مسجلين</p>';
+                return;
+            }
+
+            listEl.innerHTML = carriers.map((carrier, index) => {
+                const isActive = carrier.active !== false; // Default to true if not specified
+                const itemClass = isActive ? 'carrier-item' : 'carrier-item inactive';
+                const toggleText = isActive ? 'إلغاء' : 'تفعيل';
+                const toggleClass = isActive ? 'toggle-btn' : 'toggle-btn activate';
+
+                return `
+          <div class="${itemClass}">
+            <div>
+              <span class="carrier-name"><strong>${index + 1}.</strong> ${carrier.name}</span>
+              <span class="carrier-id">(ID: ${carrier.id})</span>
+              <span style="font-size:11px;color:${isActive ? '#28a745' : '#dc3545'};margin-right:10px;">
+                ${isActive ? 'نشط' : 'غير نشط'}
+              </span>
+            </div>
+            <button class="${toggleClass}" onclick="toggleCarrier('${carrier.id}', ${!isActive})">
+              ${toggleText}
+            </button>
+          </div>
+        `;
+            }).join('');
+        }
+
+        function addCarrier() {
+            const form = document.getElementById('carrierForm');
+            const formData = new FormData(form);
+            const carrierName = formData.get('carrierName').trim();
+
+            if (!carrierName) {
+                showStatus('يرجى إدخال اسم الناقل', 'error');
+                return;
+            }
+
+            showLoading(true);
+            google.script.run
+                .withSuccessHandler(function (result) {
+                    showLoading(false);
+                    if (result.success) {
+                        showStatus('تم إضافة الناقل بنجاح', 'success');
+                        form.reset();
+                        loadCarriers(); // إعادة تحميل القائمة
+                    } else {
+                        showStatus(result.message || 'فشل في إضافة الناقل', 'error');
+                    }
+                })
+                .withFailureHandler(function (error) {
+                    showLoading(false);
+                    console.error('Error adding carrier:', error);
+                    showStatus('حدث خطأ أثناء إضافة الناقل', 'error');
+                })
+                .addCarrier(carrierName);
+        }
+
+        function toggleCarrier(carrierId, newActiveState) {
+            const actionText = newActiveState ? 'تفعيل' : 'إلغاء';
+            if (!confirm(`هل أنت متأكد من ${actionText} هذا الناقل؟`)) {
+                return;
+            }
+
+            showLoading(true);
+            google.script.run
+                .withSuccessHandler(function (result) {
+                    showLoading(false);
+                    if (result.success) {
+                        showStatus(`تم ${actionText} الناقل بنجاح`, 'success');
+                        loadCarriers(); // إعادة تحميل القائمة
+                    } else {
+                        showStatus(result.message || `فشل في ${actionText} الناقل`, 'error');
+                    }
+                })
+                .withFailureHandler(function (error) {
+                    showLoading(false);
+                    console.error('Error toggling carrier:', error);
+                    showStatus(`حدث خطأ أثناء ${actionText} الناقل`, 'error');
+                })
+                .toggleCarrierActive(carrierId, newActiveState);
+        }
+
+        // Event listeners
+        document.getElementById('addCarrierBtn').addEventListener('click', addCarrier);
+
+        // تحميل قائمة الناقلين عند تحميل الصفحة
+        window.addEventListener('load', function () {
+            loadCarriers();
+        });
+    </script>
+</body>
+
+</html>

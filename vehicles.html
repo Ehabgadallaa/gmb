@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="ar">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>السيارات</title>
+  <style>
+    :root{--accent:#ff8c42}
+    *{box-sizing:border-box;font-family:Segoe UI, Tahoma, Arial, sans-serif}
+    body{background:#f4f6f8;padding:18px;direction:rtl;color:#222}
+    .container{max-width:900px;margin:0 auto;background:#fff;padding:18px;border:1px solid #ddd;border-radius:8px}
+    h1{text-align:center;color:var(--accent);margin:0 0 14px 0}
+    .row{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px;align-items:flex-end}
+    label{flex:1 1 220px;min-width:160px;display:flex;flex-direction:column;font-size:13px}
+    input,select{margin-top:8px;padding:10px;border:1px solid #cfcfcf;border-radius:6px;background:#fbfbfb}
+    input:required{border-left:3px solid #ff8c42}
+    input:required:invalid{border-left:3px solid #dc3545}
+    .actions{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}
+    button{padding:9px 14px;border:0;background:var(--accent);color:#fff;border-radius:6px;cursor:pointer;transition:opacity 0.3s}
+    button:disabled{opacity:0.5;cursor:not-allowed}
+    button[type="reset"]{background:#888}
+    .btn-success{background:#28a745}
+    .btn-secondary{background:#666}
+    .btn-primary{background:#3f51b5}
+    
+    .vehicle-list{margin-top:30px}
+    .vehicle-item{display:flex;justify-content:space-between;align-items:center;padding:10px;border:1px solid #ddd;border-radius:6px;margin-bottom:8px;background:#f9f9f9}
+    .vehicle-item:hover{background:#f0f0f0}
+    .vehicle-item.inactive{background:#ffe6e6;opacity:0.7}
+    .vehicle-item.inactive .vehicle-number{text-decoration:line-through;color:#999}
+    .toggle-btn{background:#ffc107;color:#212529;border:none;padding:5px 10px;border-radius:4px;cursor:pointer;font-size:12px;margin-left:5px}
+    .toggle-btn:hover{background:#e0a800}
+    .toggle-btn.activate{background:#28a745;color:white}
+    .toggle-btn.activate:hover{background:#218838}
+    .vehicle-id{font-size:11px;color:#666;margin-left:10px}
+    .vehicle-carrier{font-size:12px;color:#555;margin-right:15px}
+    
+    .status{text-align:center;margin:10px 0;padding:10px;border-radius:6px;display:none}
+    .status.show{display:block}
+    .status.success{background:#d4edda;color:#155724;border:1px solid #c3e6cb}
+    .status.error{background:#f8d7da;color:#721c24;border:1px solid #f5c6cb}
+    
+    .loading{display:none;text-align:center;color:#666}
+    .loading.show{display:block}
+  </style>
+</head>
+<body>
+  <main class="container">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+      <div style="display:flex;gap:10px;">
+       
+
+      <button class="menu-button primary" onclick="navigateTo('index')">
+        <i class="fas fa-plus"></i>
+        <span>شاشة الادخال</span>
+      </button>
+
+
+      
+
+<!--
+        <button type="button" onclick="navigateTo('drivers')"
+          style="background:#17a2b8;color:white;border:none;padding:8px 15px;border-radius:4px;cursor:pointer;">
+          السائقين 1111
+        </button>
+        -->
+
+<!--
+        <button type="button" onclick="navigateTo('drivers')" class="btn-primary">
+          السائقين
+        </button>
+-->
+
+      </div>
+      <h1 style="margin:0">السيارات</h1>
+<!--    
+      <button type="button" onclick="navigateTo('carrier')" class="btn-primary">
+        إدارة الناقلين
+      </button>
+-->
+
+    </div>
+
+    <form id="vehicleForm">
+      <div class="row">
+        <label style="max-width:40%">
+          <span style="display:flex;gap:10px;">
+            الناقل
+            <span style="color:red">*</span> 
+          </span>
+          <select name="carrierId" required>
+            <option value="">-- اختر الناقل --</option>
+          </select>
+        </label>
+        <label style="max-width:40%">
+          <span style="display:flex;gap:10px;">
+            رقم المركبة
+            <span style="color:red">*</span> 
+          </span>
+          <input name="vehicleNumber" type="text" required placeholder="أدخل رقم المركبة">
+        </label>
+      </div>
+
+      <div class="actions">
+        <button type="button" id="addVehicleBtn" class="btn-success">
+          إضافة مركبة
+        </button>
+        <button type="reset" class="btn-secondary">
+          إعادة تعيين
+        </button>
+      </div>
+    </form>
+
+    <div id="status" class="status"></div>
+    <div id="loading" class="loading">جاري التحميل...</div>
+
+    <div class="vehicle-list">
+      <h3>قائمة المركبات الحالية:</h3>
+      <div id="vehiclesList">
+        <!-- سيتم تحميل قائمة المركبات هنا -->
+      </div>
+    </div>
+  </main>
+
+  <script>
+   function navigateTo(page) {
+      google.script.run.withSuccessHandler(function (url) {
+        if (url) {
+          const baseUrl = url.split('?')[0]; // Remove any existing parameters
+          window.top.location.href = baseUrl + '?page=' + page;
+        }
+      }).withFailureHandler(function (error) {
+        console.error('Error getting URL:', error);
+        // Fallback: try to navigate using current URL
+        const currentUrl = window.location.href.split('?')[0];
+        window.top.location.href = currentUrl + '?page=' + page;
+      }).getScriptUrl();
+    }
+
+    function showStatus(message, type) {
+      const statusEl = document.getElementById('status');
+      statusEl.textContent = message;
+      statusEl.className = `status show ${type}`;
+      setTimeout(() => {
+        statusEl.className = 'status';
+      }, 5000);
+    }
+
+    function showLoading(show) {
+      const loadingEl = document.getElementById('loading');
+      loadingEl.className = show ? 'loading show' : 'loading';
+    }
+
+    function loadCarriers() {
+      google.script.run
+        .withSuccessHandler(function(carriers) {
+          const select = document.querySelector('[name="carrierId"]');
+          select.innerHTML = '<option value="">-- اختر الناقل --</option>';
+          carriers.forEach(carrier => {
+            if (carrier.active) { // Only show active carriers
+              const option = document.createElement('option');
+              option.value = carrier.id;
+              option.textContent = carrier.name;
+              select.appendChild(option);
+            }
+          });
+        })
+        .withFailureHandler(function(error) {
+          console.error('Error loading carriers:', error);
+          showStatus('فشل في تحميل قائمة الناقلين', 'error');
+        })
+        .getAllCarriers();
+    }
+
+    function loadVehicles() {
+      showLoading(true);
+      google.script.run
+        .withSuccessHandler(function(vehicles) {
+          showLoading(false);
+          displayVehicles(vehicles || []);
+        })
+        .withFailureHandler(function(error) {
+          showLoading(false);
+          console.error('Error loading vehicles:', error);
+          showStatus('فشل في تحميل قائمة المركبات', 'error');
+        })
+        .getAllVehicles();
+    }
+
+    function displayVehicles(vehicles) {
+      const listEl = document.getElementById('vehiclesList');
+      if (vehicles.length === 0) {
+        listEl.innerHTML = '<p style="text-align:center;color:#666;">لا توجد مركبات مسجلة</p>';
+        return;
+      }
+
+      listEl.innerHTML = vehicles.map((vehicle, index) => {
+        const isActive = vehicle.active !== false;
+        const itemClass = isActive ? 'vehicle-item' : 'vehicle-item inactive';
+        const toggleText = isActive ? 'إلغاء' : 'تفعيل';
+        const toggleClass = isActive ? 'toggle-btn' : 'toggle-btn activate';
+        
+        return `
+          <div class="${itemClass}">
+            <div>
+              <span class="vehicle-number"><strong>${index + 1}.</strong> ${vehicle.number}</span>
+              <span class="vehicle-carrier">🚛 ${vehicle.carrierName || vehicle.carrierId}</span>
+              <span class="vehicle-id">(ID: ${vehicle.id})</span>
+              <span style="font-size:11px;color:${isActive ? '#28a745' : '#dc3545'};margin-right:10px;">
+                ${isActive ? 'نشط' : 'غير نشط'}
+              </span>
+            </div>
+            <button class="${toggleClass}" onclick="toggleVehicle('${vehicle.id}', ${!isActive})">
+              ${toggleText}
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function addVehicle() {
+      const form = document.getElementById('vehicleForm');
+      const formData = new FormData(form);
+      const carrierId = formData.get('carrierId').trim();
+      const vehicleNumber = formData.get('vehicleNumber').trim();
+
+      if (!carrierId || !vehicleNumber) {
+        showStatus('يرجى إدخال جميع البيانات المطلوبة', 'error');
+        return;
+      }
+
+      showLoading(true);
+      google.script.run
+        .withSuccessHandler(function(result) {
+          showLoading(false);
+          if (result.success) {
+            showStatus('تم إضافة المركبة بنجاح', 'success');
+            form.reset();
+            loadVehicles();
+          } else {
+            showStatus(result.message || 'فشل في إضافة المركبة', 'error');
+          }
+        })
+        .withFailureHandler(function(error) {
+          showLoading(false);
+          console.error('Error adding vehicle:', error);
+          showStatus('حدث خطأ أثناء إضافة المركبة', 'error');
+        })
+        .addVehicle(carrierId, vehicleNumber);
+    }
+
+    function toggleVehicle(vehicleId, newActiveState) {
+      const actionText = newActiveState ? 'تفعيل' : 'إلغاء';
+      if (!confirm(`هل أنت متأكد من ${actionText} هذه المركبة؟`)) {
+        return;
+      }
+
+      showLoading(true);
+      google.script.run
+        .withSuccessHandler(function(result) {
+          showLoading(false);
+          if (result.success) {
+            showStatus(`تم ${actionText} المركبة بنجاح`, 'success');
+            loadVehicles();
+          } else {
+            showStatus(result.message || `فشل في ${actionText} المركبة`, 'error');
+          }
+        })
+        .withFailureHandler(function(error) {
+          showLoading(false);
+          console.error('Error toggling vehicle:', error);
+          showStatus(`حدث خطأ أثناء ${actionText} المركبة`, 'error');
+        })
+        .toggleVehicleActive(vehicleId, newActiveState);
+    }
+
+    // Event listeners
+    document.getElementById('addVehicleBtn').addEventListener('click', addVehicle);
+
+    // تحميل البيانات عند تحميل الصفحة
+    window.addEventListener('load', function() {
+      loadCarriers();
+      loadVehicles();
+    });
+  </script>
+</body>
+</html>

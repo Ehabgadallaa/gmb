@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="ar">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>نظام إدارة الرحلات</title>
+  <style>
+    :root{--accent:#ff8c42}
+    *{box-sizing:border-box;font-family:Segoe UI, Tahoma, Arial, sans-serif}
+    body{
+      background:#f4f6f8;
+      padding:18px;
+      direction:rtl;
+      color:#222;
+      margin:0;
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center
+    }
+    .container{
+      max-width:800px;
+      width:100%;
+      background:#fff;
+      padding:30px;
+      border:1px solid #ddd;
+      border-radius:12px;
+      text-align:center
+    }
+    h1{
+      color:var(--accent);
+      margin:0 0 30px 0;
+      font-size:32px
+    }
+    .buttons-grid{
+      display:grid;
+      grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));
+      gap:20px;
+      margin:0 auto;
+      max-width:600px
+    }
+    .menu-button{
+      padding:20px;
+      border:none;
+      border-radius:10px;
+      background:#fff;
+      color:#333;
+      font-size:18px;
+      cursor:pointer;
+      transition:all 0.3s ease;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      gap:10px;
+      box-shadow:0 2px 8px rgba(0,0,0,0.1);
+      min-height:160px;
+      justify-content:center
+    }
+    .menu-button:hover{
+      transform:translateY(-5px);
+      box-shadow:0 4px 12px rgba(0,0,0,0.15)
+    }
+    .menu-button:active{
+      transform:translateY(-2px)
+    }
+    .menu-button:disabled{
+      opacity:0.6;
+      cursor:not-allowed;
+      transform:none
+    }
+    .menu-button i{
+      font-size:40px;
+      color:var(--accent)
+    }
+    .menu-button.primary{background:var(--accent);color:#fff}
+    .menu-button.primary i{color:#fff}
+    .menu-button.search{background:#3f51b5;color:#fff}
+    .menu-button.search i{color:#fff}
+    .menu-button.print{background:#009688;color:#fff}
+    .menu-button.print i{color:#fff}
+    .menu-button.carrier{background:#4CAF50;color:#fff}
+    .menu-button.carrier i{color:#fff}
+
+
+
+
+    /* Font Awesome icons */
+    .fas{font-family:"Font Awesome 5 Free";font-weight:900}
+    .fa-plus:before{content:"➕"}
+    .fa-search:before{content:"🔍"}
+    .fa-print:before{content:"🖨️"}
+    .fa-truck:before{content:"🚚"} /* رمز الناقل */
+    
+    /* Loading overlay */
+    .loading-overlay{
+      position:fixed;
+      top:0;
+      left:0;
+      right:0;
+      bottom:0;
+      background:rgba(255,255,255,0.95);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      z-index:9999;
+      flex-direction:column;
+      gap:15px
+    }
+    .loading-overlay.hidden{display:none}
+    .spinner-large{
+      border:5px solid #f3f3f3;
+      border-top:5px solid var(--accent);
+      border-radius:50%;
+      width:60px;
+      height:60px;
+      animation:spin 1s linear infinite
+    }
+    @keyframes spin{
+      0%{transform:rotate(0deg)}
+      100%{transform:rotate(360deg)}
+    }
+    .loading-text{
+      color:#666;
+      font-size:16px;
+      font-weight:500
+    }
+  </style>
+</head>
+<body>
+  <div id="loadingOverlay" class="loading-overlay hidden">
+    <div class="spinner-large"></div>
+    <div class="loading-text">جاري التحميل...</div>
+  </div>
+  
+  <main class="container">
+    <h1>نظام إدارة الرحلات</h1>
+    
+    <div class="buttons-grid">
+     
+        <button class="menu-button primary" onclick="navigateTo('index')">
+        <i class="fas fa-plus"></i>
+        <span>إدخال رحلة جديدة</span>
+      </button>
+      
+        <button class="menu-button search" onclick="navigateTo('search')">
+        <i class="fas fa-search"></i>
+        <span>البحث عن رحلة</span>
+      </button>
+      
+     
+
+      <!-- <button class="menu-button carrier" onclick="navigateTo('carrier')">
+        <i class="fas fa-truck"></i>
+        <span>إدارة شركات الشحن</span>
+        </button> -->
+    
+    
+    </div>
+
+    <script>
+      function showLoading() {
+        document.getElementById('loadingOverlay').classList.remove('hidden');
+      }
+
+      function hideLoading() {
+        document.getElementById('loadingOverlay').classList.add('hidden');
+      }
+
+      function navigateTo(page) {
+        // Update loading text based on target page
+        const loadingText = document.querySelector('.loading-text');
+        const pageNames = {
+          'index': 'جاري فتح صفحة إدخال رحلة جديدة...',
+          'search': 'جاري فتح صفحة البحث...',
+          'print': 'جاري فتح صفحة الطباعة...',
+          'carrier': 'جاري فتح صفحة إدارة الناقلين...'
+        };
+        loadingText.textContent = pageNames[page] || 'جاري التحميل...';
+        
+        // Show loading overlay immediately
+        showLoading();
+        
+        // Disable all buttons to prevent double-clicks
+        const buttons = document.querySelectorAll('.menu-button');
+        buttons.forEach(btn => btn.disabled = true);
+        
+        // Safety timeout - force hide after 30 seconds and navigate anyway
+        const safetyTimeout = setTimeout(function() {
+          console.warn('Navigation timeout - forcing navigation');
+          window.top.location.href = window.top.location.pathname + '?page=' + page;
+        }, 30000);
+        
+        // Get the base URL from the script
+        google.script.run
+          .withSuccessHandler(function(url) {
+            clearTimeout(safetyTimeout);
+            if (url) {
+              const baseUrl = url.split('?')[0]; // Remove any existing parameters
+              window.top.location.href = baseUrl + '?page=' + page;
+              // Note: Page will navigate away, so no need to re-enable buttons
+            } else {
+              // Fallback if no URL returned
+              window.top.location.href = window.top.location.pathname + '?page=' + page;
+            }
+          })
+          .withFailureHandler(function(error) {
+            clearTimeout(safetyTimeout);
+            console.error('Error getting URL:', error);
+            
+            // Re-enable buttons on error
+            buttons.forEach(btn => btn.disabled = false);
+            hideLoading();
+            alert('حدث خطأ أثناء التحميل. يرجى المحاولة مرة أخرى.');
+          })
+          .getPrintUrl();
+      }
+    </script>
+  </main>
+</body>
+</html>

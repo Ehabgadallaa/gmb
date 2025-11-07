@@ -1,0 +1,1649 @@
+<!doctype html>
+<html lang="ar">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Journey Management Plan</title>
+  <style>
+    :root {
+      --accent: #ff8c42
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: Segoe UI, Tahoma, Arial, sans-serif
+    }
+
+    body {
+      background: #f4f6f8;
+      padding: 18px;
+      direction: rtl;
+      color: #222
+    }
+
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      background: #fff;
+      padding: 18px;
+      border: 1px solid #ddd;
+      border-radius: 8px
+    }
+
+    h1 {
+      text-align: center;
+      color: var(--accent);
+      margin: 0 0 14px 0
+    }
+
+    .row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      align-items: flex-end
+    }
+
+    label {
+      flex: 1 1 220px;
+      min-width: 160px;
+      display: flex;
+      flex-direction: column;
+      font-size: 13px
+    }
+
+    input,
+    select,
+    textarea {
+      margin-top: 8px;
+      padding: 10px;
+      border: 1px solid #cfcfcf;
+      border-radius: 6px;
+      background: #fbfbfb
+    }
+
+    input:required {
+      border-left: 3px solid #ff8c42
+    }
+
+    input:required:invalid {
+      border-left: 3px solid #dc3545
+    }
+
+    textarea {
+      min-height: 80px;
+      resize: vertical
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end
+    }
+
+    button {
+      padding: 9px 14px;
+      border: 0;
+      background: var(--accent);
+      color: #fff;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: opacity 0.3s
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed
+    }
+
+    button[type="reset"] {
+      background: #888
+    }
+
+    .map-box {
+      width: 100%;
+      max-width: 900px;
+      height: 420px;
+      border: 2px dashed #ddd;
+      border-radius: 6px;
+      background: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      margin: 12px auto;
+      padding: 8px
+    }
+
+    #areaImage {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      display: none
+    }
+
+    #areaPlaceholder {
+      color: #777;
+      font-size: 14px;
+      position: relative;
+      padding-right: 30px
+    }
+
+    #areaPlaceholder::before {
+      content: '⏳';
+      position: absolute;
+      right: 0;
+      animation: pulse 1.5s ease-in-out infinite
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1
+      }
+
+      50% {
+        opacity: 0.5
+      }
+    }
+
+    #areaImageName {
+      margin-top: 6px;
+      color: #444;
+      text-align: center
+    }
+
+    #status {
+      margin-right: 8px;
+      color: green
+    }
+
+    #printBtn {
+      background-color: #3f51b5;
+    }
+
+    .loading-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(255, 255, 255, 0.95);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      flex-direction: column;
+      gap: 10px
+    }
+
+    .loading-overlay.hidden {
+      display: none
+    }
+
+    .spinner-large {
+      border: 4px solid #f3f3f3;
+      border-top: 4px solid var(--accent);
+      border-radius: 50%;
+      width: 50px;
+      height: 50px;
+      animation: spin 1s linear infinite
+    }
+
+    @keyframes spin {
+      0% {
+        transform: rotate(0deg)
+      }
+
+      100% {
+        transform: rotate(360deg)
+      }
+    }
+
+    /* Autocomplete styles */
+    .autocomplete-container {
+      position: relative;
+      width: 100%;
+    }
+
+    .autocomplete-dropdown {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      background: white;
+      border: 1px solid #cfcfcf;
+      border-top: none;
+      border-radius: 0 0 6px 6px;
+      max-height: 200px;
+      overflow-y: auto;
+      z-index: 1000;
+      display: none;
+    }
+
+    .autocomplete-item {
+      padding: 10px;
+      cursor: pointer;
+      border-bottom: 1px solid #f0f0f0;
+    }
+
+    .autocomplete-item:hover,
+    .autocomplete-item.selected {
+      background-color: #f8f9fa;
+    }
+
+    .autocomplete-item:last-child {
+      border-bottom: none;
+    }
+
+    .autocomplete-help {
+      padding: 8px 10px;
+      font-size: 11px;
+      color: #666;
+      background-color: #f8f9fa;
+      border-bottom: 1px solid #e9ecef;
+      font-style: italic;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="loadingOverlay" class="loading-overlay">
+    <div class="spinner-large"></div>
+    <div style="color:#666;font-size:14px">جاري تحميل البيانات...</div>
+  </div>
+  <main class="container">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+      <div style="display:flex;gap:10px;">
+        
+        <button type="button" id="savePrintBtn"
+          style="background:#28a745;color:white;border:none;padding:8px 15px;border-radius:4px;cursor:pointer;">
+          حفظ وطباعة
+        </button>
+        <button type="button" onclick="navigateTo('psearchp')"
+          style="background:#3f51b5;color:white;border:none;padding:8px 15px;border-radius:4px;cursor:pointer;">
+          بحث
+        </button> 
+        
+        
+    
+      </button>
+         
+      </div>
+
+      <h1 style="margin:0">Journey Management Plan</h1>
+      
+      <div style="display:flex;gap:10px;">
+        
+        <button type="button" onclick="navigateTo('carrier')"
+          style="background:#4CAF50;color:white;border:none;padding:8px 15px;border-radius:4px;cursor:pointer;">
+          الناقلين
+        </button>
+        <button type="button" onclick="navigateTo('drivers')"
+          style="background:#17a2b8;color:white;border:none;padding:8px 15px;border-radius:4px;cursor:pointer;">
+          السائقين
+        </button>
+        <button type="button" onclick="navigateTo('vehicles')"
+          style="background:#6f42c1;color:white;border:none;padding:8px 15px;border-radius:4px;cursor:pointer;">
+           السيارات
+        </button>
+        
+      </div>
+    </div>
+
+    <form id="journeyForm">
+      <!-- الصف الأول: Order Number, Governorate, Area -->
+      <div class="row">
+        <label>
+          <span style="display:flex;gap:10px;">
+            Order Number
+            <span style="color:red">*</span>
+          </span>
+          <input name="orderNumber" type="text" required placeholder="رقم الأوردر مطلوب">
+        </label>
+        
+        <label>Governorate
+          <div class="autocomplete-container">
+            <input type="text" 
+                   id="governorateInput" 
+                   name="governorate"
+                   placeholder="ادخل جزء من اسم المحافظة أو * لعرض الكل" 
+                   autocomplete="off"
+                   style="width: 100%;" />
+            <div id="governorateDropdown" class="autocomplete-dropdown"></div>
+          </div>
+        </label>
+        
+        <label>Area
+          <div class="autocomplete-container">
+            <input type="text" 
+                   id="areaInput" 
+                   name="area"
+                   placeholder="ادخل جزء من اسم المنطقة أو * لعرض الكل" 
+                   autocomplete="off"
+                   style="width: 100%;" />
+            <div id="areaDropdown" class="autocomplete-dropdown"></div>
+          </div>
+        </label>
+      </div>
+
+      <!-- الصف الثاني: Carrier, Vehicle Number, Driver ID, Driver Name, Phone Number -->
+      <div class="row">
+        <label>Carrier
+          <select name="carrier">
+            <option value="">-- اختر الناقل --</option>
+          </select>
+        </label>
+        
+        <label>Vehicle Number
+          <div class="autocomplete-container">
+            <input type="text" 
+                   id="vehicleNumberInput" 
+                   name="vehicleNumber"
+                   placeholder="ادخل جزء من رقم السيارة أو * لعرض الكل" 
+                   autocomplete="off"
+                   style="width: 100%;" />
+            <div id="vehicleNumberDropdown" class="autocomplete-dropdown"></div>
+          </div>
+        </label>
+
+        <label>Driver ID
+          <div class="autocomplete-container">
+            <input type="text" 
+                   id="driverIdInput" 
+                   name="driverId"
+                   placeholder="ادخل جزء من رقم السائق أو * لعرض الكل" 
+                   autocomplete="off"
+                   style="width: 100%;" />
+            <div id="driverIdDropdown" class="autocomplete-dropdown"></div>
+          </div>
+        </label>
+        
+        <label>Driver Name
+          <div class="autocomplete-container">
+            <input type="text" 
+                   id="driverNameInput" 
+                   name="driverName"
+                   placeholder="ادخل جزء من اسم السائق أو * لعرض الكل" 
+                   autocomplete="off"
+                   style="width: 100%;" />
+            <div id="driverNameDropdown" class="autocomplete-dropdown"></div>
+          </div>
+        </label>
+        
+        <label>Phone Number
+          <select name="phoneNumber" disabled style="background:#f9f9f9;color:#666;">
+            <option value="">-- اختر رقم الهاتف --</option>
+          </select>
+        </label>
+      </div>
+
+      <!-- Hidden fields -->
+      <input name="Map" id="mapInput" type="hidden">
+      <input name="serialNumber" id="serialNumber" type="hidden">
+      <input name="connectTime" type="hidden" readonly>
+      <input name="estimatedTime" type="hidden" readonly>
+      <input name="displayEstimatedTimeDEF" type="hidden" readonly>
+      <input name="loadTime" type="hidden">
+      <input name="timeOfArrival" type="hidden">
+      <input name="goingMileage" type="hidden">
+      <input name="arrivalMileage" type="hidden">
+      <input name="returnMileage" type="hidden">
+
+
+
+      <div class="map-box" id="mapBox">
+        <div id="areaPlaceholder">الخريطة ستظهر هنا بعد اختيار المنطقة</div>
+        <img id="areaImage" src="" alt="">
+        <div id="areaImageName"></div>
+      </div>
+
+
+
+      <div class="row actions">
+        <span id="status"></span>
+      </div>
+    </form>
+  </main>
+
+  <script>
+    function navigateTo(page) {
+      google.script.run.withSuccessHandler(function (url) {
+        if (url) {
+          const baseUrl = url.split('?')[0]; // Remove any existing parameters
+          window.top.location.href = baseUrl + '?page=' + page;
+        }
+      }).withFailureHandler(function (error) {
+        console.error('Error getting URL:', error);
+        // Fallback: try to navigate using current URL
+        const currentUrl = window.location.href.split('?')[0];
+        window.top.location.href = currentUrl + '?page=' + page;
+      }).getScriptUrl();
+    }
+
+    const form = document.getElementById('journeyForm');
+    const status = document.getElementById('status');
+    const mapInput = document.getElementById('mapInput');
+    const areaImage = document.getElementById('areaImage');
+
+    let driverLookup = {}, driverLookupByName = {};
+    let governorates = [], govToAreas = {}, areasList = [];
+    let vehicleMap = {};
+    const CACHE_DURATION = 60 * 60 * 1000; // 1 hour
+    let loadingCount = 0;
+    let currentMapLoadingArea = null; // Track which area is currently being loaded
+
+    function showLoading() {
+      loadingCount++;
+      document.getElementById('loadingOverlay').classList.remove('hidden');
+    }
+
+    function hideLoading() {
+      loadingCount--;
+      if (loadingCount <= 0) {
+        loadingCount = 0;
+        document.getElementById('loadingOverlay').classList.add('hidden');
+      }
+    }
+
+    function getCachedData(key) {
+      const cached = localStorage.getItem(key);
+      if (!cached) return null;
+      try {
+        const data = JSON.parse(cached);
+        if (Date.now() - data.timestamp < CACHE_DURATION) {
+          return data.value;
+        }
+        localStorage.removeItem(key);
+      } catch (e) {
+        localStorage.removeItem(key);
+      }
+      return null;
+    }
+
+    function setCachedData(key, value) {
+      localStorage.setItem(key, JSON.stringify({ timestamp: Date.now(), value }));
+    }
+
+    function fillSelect(sel, items, placeholder) {
+      if (!sel) return;
+      sel.innerHTML = '';
+      const ph = document.createElement('option'); ph.value = ''; ph.textContent = placeholder || '-- اختر --'; sel.appendChild(ph);
+      (items || []).forEach(i => {
+        const o = document.createElement('option');
+        if (typeof i === 'object') {
+          o.value = i.area || i.value || '';
+          o.textContent = i.area || i;
+          if (i.Map || i.mapValue) o.dataset.mapValue = i.Map || i.mapValue;
+          if (i.imageUrl) o.dataset.imageUrl = i.imageUrl;
+          if (i.imageData) o.dataset.imageData = i.imageData;
+        } else {
+          o.value = i;
+          o.textContent = i;
+        }
+        sel.appendChild(o);
+      });
+    }
+
+    function populateAreaSelect(filterGovernorate) {
+      const sel = document.getElementById('areaSelect');
+      const list = (filterGovernorate && govToAreas[filterGovernorate]) ? govToAreas[filterGovernorate] : [];
+      fillSelect(sel, list, '-- اختر المنطقة --');
+    }
+
+    function loadCarriers() {
+      const cached = getCachedData('carriers');
+      if (cached) {
+        vehicleMap = cached.vehicleMap || {};
+        
+        // Populate vehicle number list for autocomplete
+        vehicleNumberList = [];
+        Object.values(vehicleMap).forEach(vehicles => {
+          vehicleNumberList = vehicleNumberList.concat(vehicles);
+        });
+        
+        fillSelect(document.querySelector('[name="carrier"]'), cached.carriers || [], '-- اختر الناقل --');
+        return;
+      }
+
+      showLoading();
+      google.script.run
+        .withSuccessHandler(function (res) {
+          hideLoading();
+          vehicleMap = res.vehicleMap || {};
+          setCachedData('carriers', res);
+          
+          // Populate vehicle number list for autocomplete
+          vehicleNumberList = [];
+          Object.values(vehicleMap).forEach(vehicles => {
+            vehicleNumberList = vehicleNumberList.concat(vehicles);
+          });
+          
+          fillSelect(document.querySelector('[name="carrier"]'), res.carriers || [], '-- اختر الناقل --');
+        })
+        .withFailureHandler(function (err) {
+          hideLoading();
+          console.error('Error loading carriers:', err);
+          alert('حدث خطأ في تحميل بيانات الناقلين');
+        })
+        .getCarrierMap();
+    }
+
+    function loadDrivers() {
+      const cached = getCachedData('drivers');
+      if (cached) {
+        driverLookup = cached.driverLookup || {};
+        driverLookupByName = cached.driverLookupByName || {};
+        
+        // Populate lists for autocomplete
+        driverIdList = (cached.driverIds || []).map(id => ({
+          id: id,
+          name: driverLookup[id] ? driverLookup[id].name : '',
+          phone: driverLookup[id] ? driverLookup[id].phone : ''
+        }));
+        
+        driverNameList = cached.driverNames || [];
+        
+        fillSelect(document.querySelector('[name="phoneNumber"]'), cached.phones || [], '-- اختر رقم الهاتف --');
+        return;
+      }
+
+      showLoading();
+      google.script.run
+        .withSuccessHandler(function (res) {
+          hideLoading();
+          driverLookup = res.driverLookup || {};
+          driverLookupByName = res.driverLookupByName || {};
+          setCachedData('drivers', res);
+          
+          // Populate lists for autocomplete
+          driverIdList = (res.driverIds || []).map(id => ({
+            id: id,
+            name: driverLookup[id] ? driverLookup[id].name : '',
+            phone: driverLookup[id] ? driverLookup[id].phone : ''
+          }));
+          
+          driverNameList = res.driverNames || [];
+          
+          fillSelect(document.querySelector('[name="phoneNumber"]'), res.phones || [], '-- اختر رقم الهاتف --');
+        })
+        .withFailureHandler(function (err) {
+          hideLoading();
+          console.error('Error loading drivers:', err);
+          alert('حدث خطأ في تحميل بيانات السائقين: ' + err.message);
+        })
+        .getDrivers();
+    }
+
+    function loadLocationLight() {
+      const cached = getCachedData('locations');
+      if (cached) {
+        governorates = cached.governorates || [];
+        areasList = cached.areas || [];
+        govToAreas = {};
+        (cached.areas || []).forEach(it => {
+          const g = it.governorate || '';
+          if (!govToAreas[g]) govToAreas[g] = [];
+          govToAreas[g].push(it.area);
+        });
+        
+        // Populate lists for autocomplete
+        governorateList = governorates;
+        areaList = areasList; // Copy the full list for autocomplete
+        
+        console.log('Loaded from cache - Governorates:', governorateList.length, 'Areas:', areaList.length);
+        
+        return;
+      }
+
+      showLoading();
+      google.script.run
+        .withSuccessHandler(function (res) {
+          hideLoading();
+          governorates = res.governorates || [];
+          areasList = res.areas || [];
+          govToAreas = {};
+          (res.areas || []).forEach(it => {
+            const g = it.governorate || '';
+            if (!govToAreas[g]) govToAreas[g] = [];
+            govToAreas[g].push(it.area);
+          });
+          setCachedData('locations', res);
+          
+          // Populate lists for autocomplete
+          governorateList = governorates;
+          areaList = areasList; // Copy the full list for autocomplete
+          
+          console.log('Loaded from server - Governorates:', governorateList.length, 'Areas:', areaList.length);
+        })
+        .withFailureHandler(function (err) {
+          hideLoading();
+          console.error('Error loading locations:', err);
+          alert('حدث خطأ في تحميل بيانات المواقع');
+        })
+        .getLocationDataLight();
+    }
+
+    function loadNextSerial() {
+      showLoading();
+      google.script.run
+        .withSuccessHandler(function (next) {
+          hideLoading();
+          const el = document.getElementById('serialNumber');
+          if (el && next) el.value = next;
+        })
+        .withFailureHandler(function (err) {
+          hideLoading();
+          console.error('Error loading next serial:', err);
+          alert('حدث خطأ في تحميل الرقم المتسلسل التالي');
+        })
+        .getNextSerial();
+    }
+
+    function formatForSheet(dtLocal) {
+      if (!dtLocal) return '';
+      
+      try {
+        const date = new Date(dtLocal);
+        if (isNaN(date.getTime())) return '';
+
+        // Format as d/mmm/yy h:mm for sheet storage
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                       'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        
+        const day = date.getDate(); // No leading zero
+        const month = months[date.getMonth()];
+        const year = date.getFullYear().toString().slice(-2); // Last 2 digits
+        const hours = date.getHours();
+        const minutes = date.getMinutes().toString().padStart(2, '0');
+
+        return `${day}/${month}/${year}${hours}:${minutes}`;
+      } catch (e) {
+        console.error('Error formatting date for sheet:', dtLocal, e);
+        return '';
+      }
+    }
+
+    function formatForInput(sheetVal) {
+      if (!sheetVal) return '';
+      
+      try {
+        const str = String(sheetVal).trim();
+        
+        // Handle new format: d/mmm/yy h:mm (e.g., "5/Jan/25 14:30")
+        const newFormatMatch = str.match(/^(\d{1,2})\/([A-Za-z]{3})\/(\d{2})\s+(\d{1,2}):(\d{2})$/);
+        if (newFormatMatch) {
+          const day = newFormatMatch[1].padStart(2, '0');
+          const monthName = newFormatMatch[2];
+          const year = '20' + newFormatMatch[3]; // Convert yy to yyyy
+          const hour = newFormatMatch[4].padStart(2, '0');
+          const minute = newFormatMatch[5];
+          
+          const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                         'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+          const monthIndex = months.indexOf(monthName);
+          if (monthIndex === -1) return '';
+          
+          const month = (monthIndex + 1).toString().padStart(2, '0');
+          return `${year}-${month}-${day}T${hour}:${minute}`;
+        }
+        
+        // Handle old format: dd-mm-yyyy hh:mm
+        const oldFormatMatch = str.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})\s+(\d{1,2}):(\d{2})/);
+        if (oldFormatMatch) {
+          const dd = oldFormatMatch[1].padStart(2, '0');
+          const mm = oldFormatMatch[2].padStart(2, '0');
+          const yyyy = oldFormatMatch[3];
+          const hh = oldFormatMatch[4].padStart(2, '0');
+          const min = oldFormatMatch[5];
+          return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+        }
+        
+        return '';
+      } catch (e) {
+        console.error('Error parsing date for input:', sheetVal, e);
+        return '';
+      }
+    }
+
+    function clearMapDisplay() {
+      const placeholder = document.getElementById('areaPlaceholder');
+      const lbl = document.getElementById('areaImageName');
+
+      // Reset tracking to prevent showing old images
+      currentMapLoadingArea = null;
+
+      areaImage.src = '';
+      areaImage.style.display = 'none';
+      lbl.textContent = '';
+      placeholder.style.display = 'block';
+      placeholder.textContent = 'الخريطة ستظهر هنا بعد اختيار المنطقة';
+      mapInput.value = '';
+    }
+
+// Autocomplete functionality for all fields
+let driverIdList = [];
+let vehicleNumberList = [];
+let driverNameList = [];
+let governorateList = [];
+let areaList = [];
+
+// Generic autocomplete variables
+let selectedIndex = -1;
+let currentField = null;
+
+// Generic autocomplete initialization
+function initAutocomplete(inputId, dropdownId, dataList, selectCallback) {
+  const input = document.getElementById(inputId);
+  const dropdown = document.getElementById(dropdownId);
+
+  if (!input || !dropdown) return;
+
+  input.addEventListener('input', function() {
+    const query = this.value.toLowerCase().trim();
+    showSuggestions(inputId, dropdownId, dataList, query, selectCallback);
+  });
+
+  input.addEventListener('keydown', function(e) {
+    const items = dropdown.querySelectorAll('.autocomplete-item');
+    
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      selectedIndex = Math.min(selectedIndex + 1, items.length - 1);
+      updateSelection(items);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      selectedIndex = Math.max(selectedIndex - 1, -1);
+      updateSelection(items);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (selectedIndex >= 0 && items[selectedIndex]) {
+        const value = items[selectedIndex].dataset.value;
+        selectCallback(value, input);
+      }
+    } else if (e.key === 'Escape') {
+      hideDropdown(dropdownId);
+    }
+  });
+
+  input.addEventListener('blur', function() {
+    setTimeout(() => hideDropdown(dropdownId), 150);
+  });
+
+  input.addEventListener('focus', function() {
+    if (this.value.trim()) {
+      showSuggestions(inputId, dropdownId, dataList, this.value.toLowerCase().trim(), selectCallback);
+    }
+  });
+}
+
+// Generic autocomplete functions
+function showSuggestions(inputId, dropdownId, dataList, query, selectCallback) {
+  const dropdown = document.getElementById(dropdownId);
+  
+  if (!query) {
+    hideDropdown(dropdownId);
+    return;
+  }
+
+  let matches = [];
+  
+  // Check if query is asterisk (*) to show all items
+  const showAll = query === '*';
+  
+  // Different filtering logic based on field type
+  if (inputId === 'driverIdInput') {
+    if (showAll) {
+      matches = dataList;
+    } else {
+      matches = dataList.filter(item => 
+        item.id.toLowerCase().includes(query) ||
+        item.name.toLowerCase().includes(query)
+      );
+    }
+  } else if (inputId === 'vehicleNumberInput') {
+    if (showAll) {
+      matches = dataList;
+    } else {
+      matches = dataList.filter(item => 
+        item.toLowerCase().includes(query)
+      );
+    }
+  } else if (inputId === 'driverNameInput') {
+    if (showAll) {
+      matches = dataList;
+    } else {
+      matches = dataList.filter(item => 
+        item.toLowerCase().includes(query)
+      );
+    }
+  } else if (inputId === 'governorateInput') {
+    if (showAll) {
+      matches = dataList;
+    } else {
+      matches = dataList.filter(item => 
+        item.toLowerCase().includes(query)
+      );
+    }
+  } else if (inputId === 'areaInput') {
+    // For area input, filter by selected governorate first
+    const selectedGovernorate = document.getElementById('governorateInput').value;
+    
+    console.log('Area search - Query:', query, 'Selected Governorate:', selectedGovernorate, 'Show All:', showAll);
+    console.log('Available areas:', areasList.length);
+    
+    if (showAll) {
+      // When using *, show all areas within selected governorate (or all if no governorate selected)
+      if (selectedGovernorate) {
+        matches = areasList.filter(item => 
+          item.governorate === selectedGovernorate
+        );
+        console.log('Showing all areas in', selectedGovernorate + ':', matches.length);
+      } else {
+        matches = areasList || [];
+        console.log('Showing all areas (no governorate selected):', matches.length);
+      }
+    } else if (selectedGovernorate) {
+      // Filter areas by selected governorate
+      const filteredByGov = areasList.filter(item => 
+        item.governorate === selectedGovernorate
+      );
+      console.log('Areas in', selectedGovernorate + ':', filteredByGov.length);
+      
+      matches = filteredByGov.filter(item => 
+        item.area.toLowerCase().includes(query) ||
+        (item.governorate && item.governorate.toLowerCase().includes(query))
+      );
+      console.log('Matching areas:', matches.length);
+    } else {
+      // No governorate selected, search in all areas
+      matches = areasList.filter(item => 
+        item.area.toLowerCase().includes(query) ||
+        (item.governorate && item.governorate.toLowerCase().includes(query))
+      );
+      console.log('Searching all areas, matches:', matches.length);
+    }
+  }
+
+  // Limit results but show more for asterisk
+  const maxResults = showAll ? 20 : 10;
+  matches = matches.slice(0, maxResults);
+
+  if (matches.length === 0) {
+    hideDropdown(dropdownId);
+    return;
+  }
+
+  dropdown.innerHTML = '';
+  selectedIndex = -1;
+
+  // Add help message for asterisk usage or area filtering
+  if (showAll) {
+    const helpDiv = document.createElement('div');
+    helpDiv.className = 'autocomplete-help';
+    
+    if (inputId === 'areaInput') {
+      const selectedGovernorate = document.getElementById('governorateInput').value;
+      if (selectedGovernorate) {
+        helpDiv.textContent = `جميع مناطق ${selectedGovernorate} (${matches.length} منطقة)`;
+      } else {
+        helpDiv.textContent = `جميع المناطق (${matches.length} منطقة) - اختر محافظة للتصفية`;
+      }
+    } else {
+      helpDiv.textContent = `عرض جميع العناصر (${matches.length} عنصر) - اكتب للبحث أو اختر من القائمة`;
+    }
+    
+    dropdown.appendChild(helpDiv);
+  } else if (inputId === 'areaInput') {
+    const selectedGovernorate = document.getElementById('governorateInput').value;
+    if (selectedGovernorate && !showAll) {
+      const helpDiv = document.createElement('div');
+      helpDiv.className = 'autocomplete-help';
+      helpDiv.textContent = `المناطق في ${selectedGovernorate} (${matches.length} منطقة) - اكتب * لعرض جميع مناطق ${selectedGovernorate}`;
+      dropdown.appendChild(helpDiv);
+    } else if (!selectedGovernorate && !showAll) {
+      const helpDiv = document.createElement('div');
+      helpDiv.className = 'autocomplete-help';
+      helpDiv.textContent = `جميع المناطق (${matches.length} منطقة) - اختر محافظة أولاً للتصفية`;
+      dropdown.appendChild(helpDiv);
+    }
+  }
+
+  matches.forEach((item, index) => {
+    const div = document.createElement('div');
+    div.className = 'autocomplete-item';
+    
+    if (inputId === 'driverIdInput') {
+      div.dataset.value = item.id;
+      div.innerHTML = `<strong>${item.id}</strong> - ${item.name}`;
+    } else if (inputId === 'areaInput') {
+      div.dataset.value = item.area;
+      div.innerHTML = `<strong>${item.area}</strong>${item.governorate ? ' - ' + item.governorate : ''}`;
+    } else {
+      div.dataset.value = item;
+      div.innerHTML = `<strong>${item}</strong>`;
+    }
+    
+    div.addEventListener('click', function() {
+      selectCallback(div.dataset.value, document.getElementById(inputId));
+    });
+
+    dropdown.appendChild(div);
+  });
+
+  dropdown.style.display = 'block';
+}
+
+function updateSelection(items) {
+  items.forEach((item, index) => {
+    item.classList.toggle('selected', index === selectedIndex);
+  });
+}
+
+function hideDropdown(dropdownId) {
+  const dropdown = document.getElementById(dropdownId);
+  if (dropdown) {
+    dropdown.style.display = 'none';
+  }
+  selectedIndex = -1;
+}
+
+// Specific selection callbacks for each field
+function selectDriverId(driverId, input) {
+  const info = driverLookup[driverId] || { name: '', phone: '' };
+  
+  input.value = driverId;
+  hideDropdown('driverIdDropdown');
+  
+  // Update related fields
+  document.getElementById('driverNameInput').value = info.name || '';
+  
+  // Update phone number
+  const phoneSelect = document.querySelector('[name="phoneNumber"]');
+  phoneSelect.disabled = false;
+  setSelectValue(phoneSelect, info.phone || '');
+  phoneSelect.disabled = true;
+}
+
+function selectVehicleNumber(vehicleNumber, input) {
+  input.value = vehicleNumber;
+  hideDropdown('vehicleNumberDropdown');
+}
+
+function selectDriverName(driverName, input) {
+  const info = driverLookupByName[driverName] || { id: '', phone: '' };
+  
+  input.value = driverName;
+  hideDropdown('driverNameDropdown');
+  
+  // Update related fields
+  document.getElementById('driverIdInput').value = info.id || '';
+  
+  // Update phone number
+  const phoneSelect = document.querySelector('[name="phoneNumber"]');
+  phoneSelect.disabled = false;
+  setSelectValue(phoneSelect, info.phone || '');
+  phoneSelect.disabled = true;
+}
+
+function selectGovernorate(governorate, input) {
+  input.value = governorate;
+  hideDropdown('governorateDropdown');
+  
+  // Clear area field and update area list
+  const areaInput = document.getElementById('areaInput');
+  areaInput.value = '';
+  updateAreaList(governorate);
+  
+  // Clear map display since area was cleared
+  clearMapDisplay();
+}
+
+function selectArea(area, input) {
+  input.value = area;
+  hideDropdown('areaDropdown');
+  
+  // Find area info and update governorate if needed
+  const areaInfo = areasList.find(a => a.area === area);
+  if (areaInfo && areaInfo.governorate) {
+    document.getElementById('governorateInput').value = areaInfo.governorate;
+  }
+  
+  // Trigger area change logic (map loading, etc.)
+  triggerAreaChange(area);
+}
+
+function updateAreaList(selectedGovernorate) {
+  // This function is called when governorate changes
+  // We don't need to modify areaList here since filtering is done in showSuggestions
+  // Just trigger a refresh of area suggestions if area input has focus
+  const areaInput = document.getElementById('areaInput');
+  if (areaInput && document.activeElement === areaInput && areaInput.value.trim()) {
+    showSuggestions('areaInput', 'areaDropdown', areasList, areaInput.value.toLowerCase().trim(), selectArea);
+  }
+}
+
+function triggerAreaChange(selVal) {
+  if (!selVal) {
+    clearMapDisplay();
+    currentMapLoadingArea = null;
+    // Clear estimated time when no area selected
+    document.querySelector('[name="estimatedTime"]').value = '';
+    // Clear estimatedTimeDEF display
+    const displayField = document.querySelector('[name="displayEstimatedTimeDEF"]');
+    if (displayField) displayField.value = '';
+    return;
+  }
+
+  // Track which area is being loaded to prevent race conditions
+  currentMapLoadingArea = selVal;
+
+  // ابحث عن بيانات المنطقة المخزنة محليا (قد لا تحتوي على الصورة/المسارات بعد)
+  let info = areasList.find(a => a.area === selVal) || null;
+  const placeholder = document.getElementById('areaPlaceholder');
+  const lbl = document.getElementById('areaImageName');
+
+  mapInput.value = (info && (info.Map || info.mapValue)) ? (info.Map || info.mapValue) : '';
+
+  // Show loading state immediately
+  placeholder.textContent = 'جاري تحميل الخريطة...';
+  placeholder.style.display = 'block';
+  areaImage.style.display = 'none';
+  areaImage.src = ''; // Clear old image
+  lbl.textContent = '';
+
+  // التحقق من وجود الصورة/المسارات بالفعل (للتسريع)
+  if (info && (info.imageData || info.imageUrl) && info.goingWay && info.returnWay) {
+    // Even cached data needs a small delay for smooth transition
+    setTimeout(function () {
+      // Only display if this is still the selected area (prevent race condition)
+      if (currentMapLoadingArea !== selVal) return;
+
+      if (info.imageData) areaImage.src = info.imageData; else areaImage.src = info.imageUrl;
+      areaImage.style.display = 'block';
+      placeholder.style.display = 'none';
+      lbl.textContent = info.Map || info.mapValue || '';
+      if (info.governorate) document.getElementById('governorateInput').value = info.governorate;
+
+      // Calculate times after area is loaded
+      calculateTimes();
+    }, 100);
+
+  } else {
+    // جلب البيانات الكاملة من الخادم
+    google.script.run.withSuccessHandler(function (res) {
+      // Only display if this is still the selected area (prevent race condition)
+      if (currentMapLoadingArea !== selVal) {
+        console.log('Ignoring outdated map response for:', selVal);
+        return;
+      }
+
+      if (!res || (!res.imageData && !res.imageUrl)) {
+        placeholder.textContent = 'لا توجد خريطة لهذه المنطقة';
+        placeholder.style.display = 'block';
+        areaImage.style.display = 'none';
+        return;
+      }
+
+      // تحديث areasList بالبيانات الكاملة المسترجعة
+      console.log('Received area data from server:', res);
+      console.log('Server response keys:', Object.keys(res));
+      console.log('estimatedTimeDEF from server:', res.estimatedTimeDEF);
+      console.log('Raw estimatedTimeDEF type:', typeof res.estimatedTimeDEF);
+      console.log('Raw estimatedTimeDEF value:', JSON.stringify(res.estimatedTimeDEF));
+
+      const index = areasList.findIndex(a => a.area === selVal);
+      if (index !== -1) {
+        areasList[index] = { ...areasList[index], ...res };
+        info = areasList[index]; // تحديث متغير info
+        console.log('Updated area info:', areasList[index]);
+      }
+
+      placeholder.style.display = 'none';
+      areaImage.src = res.imageData || res.imageUrl;
+      areaImage.style.display = 'block';
+      document.getElementById('areaImageName').textContent = res.Map || res.mapValue || '';
+
+      mapInput.value = res.Map || res.mapValue || '';
+
+      if (res.governorate) document.getElementById('governorateInput').value = res.governorate;
+
+      // Calculate estimated time after area data is loaded
+      calculateTimes();
+    }).withFailureHandler(function (err) {
+      // Only show error if this is still the selected area
+      if (currentMapLoadingArea !== selVal) return;
+
+      console.error('Error loading map:', err);
+      placeholder.textContent = 'فشل تحميل الخريطة';
+      placeholder.style.display = 'block';
+      areaImage.style.display = 'none';
+    }).getAreaImage(selVal);
+  }
+}
+
+
+
+
+
+
+
+    function calculateTimes() {
+      const now = new Date();
+      const connectTimeInput = document.querySelector('[name="connectTime"]');
+      const estimatedTimeInput = document.querySelector('[name="estimatedTime"]');
+      const areaInput = document.getElementById('areaInput');
+
+      // Set ConnectTime to current local time
+      const year = now.getFullYear();
+      const month = (now.getMonth() + 1).toString().padStart(2, '0');
+      const day = now.getDate().toString().padStart(2, '0');
+      const hours = now.getHours().toString().padStart(2, '0');
+      const minutes = now.getMinutes().toString().padStart(2, '0');
+      const connectTime = `${year}-${month}-${day}-${hours}:${minutes}`;
+      connectTimeInput.value = connectTime;
+      console.log('Set Connect Time to local time:', connectTime);
+
+      // Step 1: Set EstimatedTime = estimatedTimeDEF from Areas sheet (column AA) directly
+      const selectedArea = areaInput ? areaInput.value : '';
+      if (selectedArea) {
+        const areaInfo = areasList.find(a => a.area === selectedArea);
+        console.log('Area Info:', areaInfo); // Debug: check what data is available
+        console.log('All available fields:', areaInfo ? Object.keys(areaInfo) : 'Area not found');
+        console.log('estimatedTimeDEF value:', areaInfo ? areaInfo.estimatedTimeDEF : 'Area not found');
+
+        // Get estimatedTimeDEF from the selected area (column AA)
+        const estimatedTimeDEF = areaInfo ? areaInfo.estimatedTimeDEF : null;
+
+        // Update display field to show estimatedTimeDEF value (clean format)
+        const displayField = document.querySelector('[name="displayEstimatedTimeDEF"]');
+        if (displayField) {
+          if (estimatedTimeDEF) {
+            let displayValue = '';
+            console.log('Processing estimatedTimeDEF for display:', estimatedTimeDEF);
+            console.log('Type:', typeof estimatedTimeDEF);
+            console.log('Is Date:', estimatedTimeDEF instanceof Date);
+
+            if (estimatedTimeDEF instanceof Date) {
+              // Show only time part for Date objects
+              const hours = estimatedTimeDEF.getHours();
+              const minutes = estimatedTimeDEF.getMinutes();
+              displayValue = hours + ':' + minutes.toString().padStart(2, '0');
+              console.log('Formatted as time:', displayValue);
+            } else {
+              // Remove timezone info and show clean value
+              displayValue = String(estimatedTimeDEF).replace(/\s*\([^)]*\)/, '').replace(/GMT[+-]\d{4}/, '').trim();
+              console.log('Cleaned string value:', displayValue);
+            }
+            displayField.value = displayValue;
+          } else {
+            displayField.value = 'غير متوفر';
+          }
+        }
+
+        console.log('=== DEBUGGING estimatedTimeDEF ===');
+        console.log('Found estimatedTimeDEF:', estimatedTimeDEF);
+        console.log('estimatedTimeDEF type:', typeof estimatedTimeDEF);
+        console.log('estimatedTimeDEF instanceof Date:', estimatedTimeDEF instanceof Date);
+        if (estimatedTimeDEF instanceof Date) {
+          console.log('Date toString():', estimatedTimeDEF.toString());
+          console.log('Date getTime():', estimatedTimeDEF.getTime());
+          console.log('Date getHours():', estimatedTimeDEF.getHours());
+          console.log('Date getMinutes():', estimatedTimeDEF.getMinutes());
+        }
+        console.log('Area info keys:', areaInfo ? Object.keys(areaInfo) : 'No area info');
+        console.log('=== END DEBUG ===');
+
+        if (estimatedTimeDEF) {
+          // Handle different data types for estimatedTimeDEF
+          let timeStr = '';
+
+          if (estimatedTimeDEF instanceof Date) {
+            // If it's a Date object from Excel time format (like 30/12/1899 09:00:00)
+            // Extract only the time part as duration
+            const hours = estimatedTimeDEF.getHours();
+            const minutes = estimatedTimeDEF.getMinutes();
+            timeStr = hours + ':' + minutes.toString().padStart(2, '0');
+            console.log('Excel Date object:', estimatedTimeDEF.toString());
+            console.log('Extracted time as duration:', timeStr, '(' + hours + ' hours ' + minutes + ' minutes)');
+          } else if (typeof estimatedTimeDEF === 'number') {
+            // If it's a decimal number (Excel time format: 0.5 = 12 hours)
+            const totalMinutes = Math.round(estimatedTimeDEF * 24 * 60); // Convert fraction of day to minutes
+            const hours = Math.floor(totalMinutes / 60);
+            const minutes = totalMinutes % 60;
+            timeStr = hours + ':' + minutes.toString().padStart(2, '0');
+            console.log('Converted Excel time decimal', estimatedTimeDEF, 'to duration:', timeStr, '(', hours, 'hours', minutes, 'minutes)');
+          } else {
+            // If it's a string, check if it contains 1899 date (Excel time format)
+            const strValue = String(estimatedTimeDEF).trim();
+            console.log('Processing string value:', strValue);
+
+            if (strValue.includes('1899') && strValue.includes(':')) {
+              // Extract time from "Sat Dec 30 1899 09:00:00" format
+              const timeMatch = strValue.match(/(\d{1,2}):(\d{2}):(\d{2})/);
+              if (timeMatch) {
+                const hours = parseInt(timeMatch[1]);
+                const minutes = parseInt(timeMatch[2]);
+                timeStr = hours + ':' + minutes.toString().padStart(2, '0');
+                console.log('Extracted time from 1899 date string:', timeStr, '(' + hours + ' hours ' + minutes + ' minutes)');
+              } else {
+                timeStr = strValue;
+              }
+            } else {
+              // Regular string format
+              timeStr = strValue;
+              console.log('Using regular string value as duration:', timeStr);
+            }
+          }
+
+          console.log('Processing estimatedTimeDEF:', timeStr);
+
+          let durationMinutes = 0;
+
+          if (timeStr.includes(':')) {
+            // Format: HH:MM (like "9:00" = 9 hours duration, "21:13" = 21 hours 13 minutes duration)
+            const parts = timeStr.split(':');
+            const hours = parseInt(parts[0]) || 0;
+            const minutes = parseInt(parts[1]) || 0;
+            durationMinutes = hours * 60 + minutes;
+            console.log('Parsed DURATION:', hours, 'hours +', minutes, 'minutes = TOTAL', durationMinutes, 'minutes');
+            console.log('This means adding', hours, 'hours and', minutes, 'minutes to Connect Time');
+          } else {
+            // If it's just a number, assume it's hours
+            const hours = parseFloat(timeStr) || 0;
+            durationMinutes = hours * 60;
+            console.log('Parsed as hours duration:', hours, '=', durationMinutes, 'minutes');
+          }
+
+          if (durationMinutes > 0) {
+            // Calculate: Estimated Time = now() + estimatedTimeDEF (using local time)
+            console.log('=== CALCULATION ===');
+            console.log('Current time (now):', now);
+            console.log('Duration to add:', durationMinutes, 'minutes');
+
+            const finalEstimatedTime = new Date(now.getTime() + durationMinutes * 60000);
+            console.log('Result time object:', finalEstimatedTime);
+
+            // Format as local time for datetime-local input
+            const year = finalEstimatedTime.getFullYear();
+            const month = (finalEstimatedTime.getMonth() + 1).toString().padStart(2, '0');
+            const day = finalEstimatedTime.getDate().toString().padStart(2, '0');
+            const hours = finalEstimatedTime.getHours().toString().padStart(2, '0');
+            const minutes = finalEstimatedTime.getMinutes().toString().padStart(2, '0');
+            const formattedTime = `${year}-${month}-${day}-${hours}:${minutes}`;
+
+            estimatedTimeInput.value = formattedTime;
+            console.log('Final Estimated Time (local):', formattedTime);
+            console.log('=== END CALCULATION ===');
+          } else {
+            console.log('Invalid duration, using default 2 hours');
+            const defaultEstimatedTime = new Date(now.getTime() + 120 * 60000);
+            // Format default time as local time too
+            const year = defaultEstimatedTime.getFullYear();
+            const month = (defaultEstimatedTime.getMonth() + 1).toString().padStart(2, '0');
+            const day = defaultEstimatedTime.getDate().toString().padStart(2, '0');
+            const hours = defaultEstimatedTime.getHours().toString().padStart(2, '0');
+            const minutes = defaultEstimatedTime.getMinutes().toString().padStart(2, '0');
+            estimatedTimeInput.value = `${year}-${month}-${day}-${hours}:${minutes}`;
+          }
+        } else {
+          console.log('No estimatedTimeDEF found for area:', selectedArea);
+
+          // Clear display field
+          const displayField = document.querySelector('[name="displayEstimatedTimeDEF"]');
+          if (displayField) {
+            displayField.value = selectedArea ? 'غير متوفر للمنطقة المحددة' : 'لم يتم اختيار منطقة';
+          }
+
+          // Default: 2 hours if no estimatedTimeDEF available
+          console.log('Using default 2 hours duration');
+          const defaultDurationMinutes = 120;
+          const defaultEstimatedTime = new Date(now.getTime() + defaultDurationMinutes * 60000);
+          // Format as local time
+          const year = defaultEstimatedTime.getFullYear();
+          const month = (defaultEstimatedTime.getMonth() + 1).toString().padStart(2, '0');
+          const day = defaultEstimatedTime.getDate().toString().padStart(2, '0');
+          const hours = defaultEstimatedTime.getHours().toString().padStart(2, '0');
+          const minutes = defaultEstimatedTime.getMinutes().toString().padStart(2, '0');
+          estimatedTimeInput.value = `${year}-${month}-${day}-${hours}:${minutes}`;
+        }
+      }
+    }
+
+    function setSelectValue(sel, val) {
+      if (!sel) return;
+      const opt = Array.from(sel.options).find(o => o.value === val);
+      if (opt) { sel.value = val; return; }
+      if (val) { const o = document.createElement('option'); o.value = val; o.textContent = val; sel.appendChild(o); sel.value = val; } else sel.value = '';
+    }
+
+    document.addEventListener('change', function (e) {
+      if (!e.target) return;
+
+      if (e.target.name === 'carrier') {
+        const selected = e.target.value;
+        const vehicles = vehicleMap[selected] || [];
+        console.log('Carrier selected:', selected, 'Vehicles:', vehicles);
+        fillSelect(document.querySelector('[name="vehicleNumber"]'), vehicles, '-- اختر المركبة --');
+      }
+
+      // All field selections are now handled by autocomplete system
+
+      // Keep carrier selection logic
+      if (e.target.name === 'carrier') {
+        const selected = e.target.value;
+        const vehicles = vehicleMap[selected] || [];
+        console.log('Carrier selected:', selected, 'Vehicles:', vehicles);
+        
+        // Update vehicle number list for autocomplete
+        vehicleNumberList = vehicles;
+        
+        // Clear vehicle number input
+        const vehicleInput = document.getElementById('vehicleNumberInput');
+        if (vehicleInput) vehicleInput.value = '';
+      }
+
+      // Remove old area select logic as it's now handled by autocomplete
+      if (e.target.id === 'areaSelect_OLD_REMOVED') {
+        const selVal = e.target.value;
+        if (!selVal) {
+          clearMapDisplay();
+          currentMapLoadingArea = null;
+          // Clear estimated time when no area selected
+          document.querySelector('[name="estimatedTime"]').value = '';
+          // Clear estimatedTimeDEF display
+          const displayField = document.querySelector('[name="displayEstimatedTimeDEF"]');
+          if (displayField) displayField.value = '';
+          return;
+        }
+
+        // Track which area is being loaded to prevent race conditions
+        currentMapLoadingArea = selVal;
+
+        // ابحث عن بيانات المنطقة المخزنة محليا (قد لا تحتوي على الصورة/المسارات بعد)
+        let info = areasList.find(a => a.area === selVal) || null;
+        const placeholder = document.getElementById('areaPlaceholder');
+        const lbl = document.getElementById('areaImageName');
+
+        mapInput.value = (info && (info.Map || info.mapValue)) ? (info.Map || info.mapValue) : '';
+
+        // Show loading state immediately
+        placeholder.textContent = 'جاري تحميل الخريطة...';
+        placeholder.style.display = 'block';
+        areaImage.style.display = 'none';
+        areaImage.src = ''; // Clear old image
+        lbl.textContent = '';
+
+        // التحقق من وجود الصورة/المسارات بالفعل (للتسريع)
+        if (info && (info.imageData || info.imageUrl) && info.goingWay && info.returnWay) {
+          // Even cached data needs a small delay for smooth transition
+          setTimeout(function () {
+            // Only display if this is still the selected area (prevent race condition)
+            if (currentMapLoadingArea !== selVal) return;
+
+            if (info.imageData) areaImage.src = info.imageData; else areaImage.src = info.imageUrl;
+            areaImage.style.display = 'block';
+            placeholder.style.display = 'none';
+            lbl.textContent = info.Map || info.mapValue || '';
+            if (info.governorate) setSelectValue(document.getElementById('governorateSelect'), info.governorate);
+
+            // Calculate times after area is loaded
+            calculateTimes();
+          }, 100);
+
+        } else {
+          // جلب البيانات الكاملة من الخادم
+          google.script.run.withSuccessHandler(function (res) {
+            // Only display if this is still the selected area (prevent race condition)
+            if (currentMapLoadingArea !== selVal) {
+              console.log('Ignoring outdated map response for:', selVal);
+              return;
+            }
+
+            if (!res || (!res.imageData && !res.imageUrl)) {
+              placeholder.textContent = 'لا توجد خريطة لهذه المنطقة';
+              placeholder.style.display = 'block';
+              areaImage.style.display = 'none';
+              return;
+            }
+
+            // تحديث areasList بالبيانات الكاملة المسترجعة
+            console.log('Received area data from server:', res); // Debug: check server response
+            console.log('Server response keys:', Object.keys(res)); // Show all available fields from server
+            console.log('estimatedTimeDEF from server:', res.estimatedTimeDEF); // Check if server sends this field
+            console.log('Raw estimatedTimeDEF type:', typeof res.estimatedTimeDEF);
+            console.log('Raw estimatedTimeDEF value:', JSON.stringify(res.estimatedTimeDEF));
+
+            const index = areasList.findIndex(a => a.area === selVal);
+            if (index !== -1) {
+              areasList[index] = { ...areasList[index], ...res };
+              info = areasList[index]; // تحديث متغير info
+              console.log('Updated area info:', areasList[index]); // Debug: check updated data
+            }
+
+            placeholder.style.display = 'none';
+            areaImage.src = res.imageData || res.imageUrl;
+            areaImage.style.display = 'block';
+            document.getElementById('areaImageName').textContent = res.Map || res.mapValue || '';
+
+            mapInput.value = res.Map || res.mapValue || '';
+
+            if (res.governorate) setSelectValue(document.getElementById('governorateSelect'), res.governorate);
+
+            // Calculate estimated time after area data is loaded
+            calculateTimes();
+          }).withFailureHandler(function (err) {
+            // Only show error if this is still the selected area
+            if (currentMapLoadingArea !== selVal) return;
+
+            console.error('Error loading map:', err);
+            placeholder.textContent = 'فشل تحميل الخريطة';
+            placeholder.style.display = 'block';
+            areaImage.style.display = 'none';
+          }).getAreaImage(selVal);
+        }
+      }
+    });
+
+    document.getElementById('savePrintBtn').addEventListener('click', function () {
+      // Calculate times before saving
+      calculateTimes();
+
+      const formData = Object.fromEntries(new FormData(form).entries());
+
+      // Validate orderNumber (primary key) is not empty
+      if (!formData.orderNumber || formData.orderNumber.trim() === '') {
+        status.textContent = 'خطأ: رقم الأوردر مطلوب';
+        status.style.color = 'red';
+        alert('يرجى إدخال رقم الأوردر (Order Number) قبل الحفظ');
+        // Focus on the orderNumber field
+        const orderNumberInput = document.querySelector('[name="orderNumber"]');
+        if (orderNumberInput) {
+          orderNumberInput.focus();
+          orderNumberInput.style.borderColor = '#dc3545';
+          orderNumberInput.style.borderWidth = '2px';
+        }
+        return;
+      }
+
+      // Check for duplicate orderNumber before saving (uses optimized chunked search with cache)
+      // Performance: <100ms if cached, 3-10s if not cached (500K+ rows)
+      status.textContent = 'جاري التحقق من رقم الأوردر...';
+      status.style.color = 'blue';
+
+      const savePrintBtn = document.getElementById('savePrintBtn');
+      savePrintBtn.disabled = true;
+
+      google.script.run
+        .withSuccessHandler(function (existingOrder) {
+          savePrintBtn.disabled = false;
+          if (existingOrder && Object.keys(existingOrder).length > 0) {
+            // Duplicate found
+            status.textContent = 'خطأ: رقم الأوردر موجود مسبقاً';
+            status.style.color = 'red';
+            alert('رقم الأوردر "' + formData.orderNumber + '" موجود بالفعل في النظام.\n\nالرقم المسلسل: ' + (existingOrder.serialNumber || 'غير محدد') + '\n\nيرجى استخدام رقم أوردر مختلف.');
+
+            // Highlight the field
+            const orderNumberInput = document.querySelector('[name="orderNumber"]');
+            if (orderNumberInput) {
+              orderNumberInput.focus();
+              orderNumberInput.select();
+              orderNumberInput.style.borderColor = '#dc3545';
+              orderNumberInput.style.borderWidth = '2px';
+            }
+            return;
+          }
+
+          // No duplicate, proceed with save
+          status.textContent = 'جاري الحفظ...';
+          status.style.color = 'green';
+
+          // Submit to sheet
+          google.script.run.withSuccessHandler(function (res) {
+            if (res && res.status === 'ok') {
+              status.textContent = 'تم الحفظ. جاري فتح صفحة الطباعة...';
+
+              // Prepare print data
+              const areaImageSrc = areaImage.src && areaImage.style.display !== 'none' ? areaImage.src : '';
+              const currentArea = formData.area;
+              let goingWay = [];
+              let returnWay = [];
+
+              if (currentArea) {
+                const fullAreaInfo = areasList.find(a => a.area === currentArea);
+                if (fullAreaInfo) {
+                  goingWay = fullAreaInfo.goingWay || [];
+                  returnWay = fullAreaInfo.returnWay || [];
+                }
+              }
+
+              const printData = {
+                serialNumber: res.serialNumber || formData.serialNumber,
+                orderNumber: formData.orderNumber,
+                carrier: formData.carrier,
+                vehicleNumber: formData.vehicleNumber,
+                driverId: formData.driverId,
+                driverName: formData.driverName,
+                phoneNumber: formData.phoneNumber,
+                connectTime: formData.connectTime,
+                estimatedTime: formData.estimatedTime,
+                area: formData.area,
+                governorate: formData.governorate,
+                Map: formData.Map,
+                mapImageSrc: areaImageSrc,
+                goingWay: goingWay,
+                returnWay: returnWay,
+                goingMileage: formData.goingMileage,
+                arrivalMileage: formData.arrivalMileage,
+                returnMileage: formData.returnMileage
+              };
+
+              localStorage.setItem('jmpPrintData', JSON.stringify(printData));
+
+              // Open print page
+              google.script.run.withSuccessHandler(function (url) {
+                if (url) {
+                  window.open(url, '_blank');
+                  status.textContent = 'تم الحفظ والطباعة';
+                }
+                // Reset form after everything
+                form.reset();
+                clearMapDisplay();
+                loadNextSerial();
+              }).withFailureHandler(function (err) {
+                console.error(err);
+                // Still reset form even if print fails
+                form.reset();
+                clearMapDisplay();
+                loadNextSerial();
+              }).getPrintUrl();
+
+            } else {
+              status.textContent = 'خطأ بالحفظ';
+            }
+          }).withFailureHandler(function (err) {
+            status.textContent = 'فشل الحفظ';
+            console.error(err);
+          }).submitForm(formData);
+        })
+        .withFailureHandler(function (err) {
+          savePrintBtn.disabled = false;
+          status.textContent = 'خطأ في التحقق من رقم الأوردر';
+          status.style.color = 'red';
+          console.error('Duplicate check error:', err);
+          alert('حدث خطأ أثناء التحقق من رقم الأوردر. يرجى المحاولة مرة أخرى.');
+        })
+        .findOrderByNumber(formData.orderNumber.trim());
+    });
+
+    window.addEventListener('load', function () {
+      loadLocationLight();
+      loadCarriers();
+      loadDrivers();
+      loadNextSerial();
+      
+      // Initialize all autocomplete fields after a short delay to ensure data is loaded
+      setTimeout(() => {
+        initAutocomplete('driverIdInput', 'driverIdDropdown', driverIdList, selectDriverId);
+        initAutocomplete('vehicleNumberInput', 'vehicleNumberDropdown', vehicleNumberList, selectVehicleNumber);
+        initAutocomplete('driverNameInput', 'driverNameDropdown', driverNameList, selectDriverName);
+        initAutocomplete('governorateInput', 'governorateDropdown', governorateList, selectGovernorate);
+        initAutocomplete('areaInput', 'areaDropdown', areaList, selectArea);
+        
+        console.log('Autocomplete initialized with data:', {
+          drivers: driverIdList.length,
+          vehicles: vehicleNumberList.length,
+          driverNames: driverNameList.length,
+          governorates: governorateList.length,
+          areas: areaList.length
+        });
+      }, 100);
+      
+      // Close dropdowns when clicking outside
+      document.addEventListener('click', function(e) {
+        const containers = document.querySelectorAll('.autocomplete-container');
+        let clickedInside = false;
+        
+        containers.forEach(container => {
+          if (container.contains(e.target)) {
+            clickedInside = true;
+          }
+        });
+        
+        if (!clickedInside) {
+          hideDropdown('driverIdDropdown');
+          hideDropdown('vehicleNumberDropdown');
+          hideDropdown('driverNameDropdown');
+          hideDropdown('governorateDropdown');
+          hideDropdown('areaDropdown');
+        }
+      });
+      
+      const saved = localStorage.getItem('jmpForm');
+      if (saved) {
+        const data = JSON.parse(saved);
+        for (const k in data) {
+          const el = document.querySelector('[name="' + k + '"]');
+          if (!el) continue;
+          if (k === 'connectTime' || k === 'loadTime' || k === 'estimatedTime' || k === 'timeOfArrival') {
+            el.value = data[k] && data[k].indexOf(' ') !== -1 ? data[k] : formatForInput(data[k]);
+          } else el.value = data[k];
+        }
+      }
+
+      // Reset border color when user starts typing in orderNumber
+      const orderNumberInput = document.querySelector('[name="orderNumber"]');
+      if (orderNumberInput) {
+        orderNumberInput.addEventListener('input', function () {
+          this.style.borderColor = '';
+          this.style.borderWidth = '';
+          status.textContent = '';
+        });
+      }
+    });
+  </script>
+</body>
+
+</html>

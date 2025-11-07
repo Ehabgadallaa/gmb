@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ar">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Debug - JMP</title>
+  <style>body{font-family:Segoe UI, Tahoma, Arial, sans-serif;direction:rtl;padding:18px;background:#f6f7fb;color:#222} .box{background:#fff;border:1px solid #ddd;padding:16px;border-radius:8px;max-width:900px;margin:18px auto}</style>
+</head>
+<body>
+  <div class="box">
+    <h2>Debug Info</h2>
+    <div style="margin-bottom:10px">
+      <label style="display:inline-block;margin-right:8px">عدد الفحوصات:</label>
+      <input id="checkLimit" type="number" value="50" min="1" style="width:80px;padding:6px;border:1px solid #ccc;border-radius:4px">
+      <button id="checkBtn" style="margin-left:8px;padding:6px 10px;border-radius:4px;cursor:pointer">فحص ملفات Drive (خفيف)</button>
+      <button id="checkBtnFull" style="margin-left:8px;padding:6px 10px;border-radius:4px;cursor:pointer">فحص كامل (بطيء)</button>
+    </div>
+    <div id="info">جاري التحميل...</div>
+  </div>
+
+  <script>
+    function render(obj){
+      if (!obj) { document.getElementById('info').textContent = 'لا توجد بيانات'; return; }
+      let html = '<table style="width:100%;border-collapse:collapse">';
+      for (const k of Object.keys(obj)){
+        html += `<tr><td style="width:200px;padding:8px;border:1px solid #eee;background:#fafafa">${k}</td><td style="padding:8px;border:1px solid #eee">${obj[k]}</td></tr>`;
+      }
+      html += '</table>';
+      document.getElementById('info').innerHTML = html;
+    }
+
+    function renderFiles(arr){
+      if (!arr || !arr.length) { document.getElementById('info').textContent = 'لا توجد بيانات للفحص'; return; }
+      let html = '<table style="width:100%;border-collapse:collapse">';
+      html += '<tr>' + ['mapVal','resolvedId','exists','name','error'].map(h=>`<th style="text-align:left;padding:8px;border:1px solid #eee;background:#f2f2f2">${h}</th>`).join('') + '</tr>';
+      arr.forEach(it=>{
+        html += '<tr>' + ['mapVal','resolvedId','exists','name','error'].map(k=>`<td style="padding:8px;border:1px solid #eee">${String(it[k]===undefined||it[k]===null? '': it[k])}</td>`).join('') + '</tr>';
+      });
+      html += '</table>';
+      document.getElementById('info').innerHTML = html;
+    }
+
+    google.script.run.withSuccessHandler(render).withFailureHandler(err=>{document.getElementById('info').textContent = 'خطأ: '+err.message}).getDebugInfo();
+
+    document.getElementById('checkBtn').addEventListener('click', function(){
+      const n = parseInt(document.getElementById('checkLimit').value, 10) || 50;
+      document.getElementById('info').textContent = 'جاري الفحص الخفيف ...';
+      google.script.run.withSuccessHandler(renderFiles).withFailureHandler(err=>{document.getElementById('info').textContent = 'خطأ أثناء الفحص: '+(err && err.message?err.message:err)}).checkFilesLight(n);
+    });
+
+    document.getElementById('checkBtnFull').addEventListener('click', function(){
+      const n = parseInt(document.getElementById('checkLimit').value, 10) || 50;
+      document.getElementById('info').textContent = 'جاري الفحص الكامل (قد يستغرق وقتاً)...';
+      google.script.run.withSuccessHandler(renderFiles).withFailureHandler(err=>{document.getElementById('info').textContent = 'خطأ أثناء الفحص: '+(err && err.message?err.message:err)}).checkFiles(n);
+    });
+  </script>
+</body>
+</html>

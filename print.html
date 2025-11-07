@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>طباعة خطة إدارة الرحلة (JMP)</title>
+    <style>
+        /* ******************** الإصلاح الحاسم للمظهر ******************** */
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+        /* *************************************************************** */
+
+        /* أنماط الطباعة والتصميم الأساسية */
+        body {
+            font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+            margin: 0;
+            padding: 15px 30px; 
+            direction: rtl; 
+            color: #222;
+            background-color: #fff;
+        }
+
+        .container {
+            max-width: 1000px; 
+            margin: 0 auto;
+            border: 1px solid #ccc;
+            padding: 15px; 
+            border-radius: 8px;
+        }
+
+        h1 {
+            font-size: 20px; 
+            text-align: center;
+            color: #333;
+            border-bottom: 2px solid #eee;
+            padding-bottom: 8px; 
+            margin-bottom: 15px; 
+        }
+
+        h3 {
+             color: #444;
+             border-bottom: 1px solid #ddd;
+             padding-bottom: 3px; 
+             margin-top: 10px; 
+             margin-bottom: 10px; 
+             font-size: 15px; 
+        }
+
+        /* ******************** أنماط زر الطباعة (خاصة بالشاشة - لن تظهر في الطباعة) ******************** */
+        @media screen {
+            .print-controls {
+                text-align: center;
+                margin-bottom: 15px; 
+                padding-bottom: 8px;
+                border-bottom: 2px solid #f0f0f0;
+                display: flex;
+                justify-content: space-between;
+            }
+            .print-btn {
+                padding: 8px 15px; 
+                background-color: #007bff;
+                color: white;
+                border: none;
+                border-radius: 5px;
+                cursor: pointer;
+                font-size: 14px;
+                font-weight: 600;
+                transition: background-color 0.3s;
+            }
+            .print-btn:hover {
+                background-color: #0056b3;
+            }
+        }
+        /* ************************************************************************* */
+
+
+        /* ******************** أنماط التقسيم ******************** */
+        .content-grid {
+            display: flex;
+            flex-direction: column; 
+            min-height: auto; 
+            gap: 10px; 
+        }
+        
+        .top-section {
+            flex: 0 0 auto; 
+            padding-bottom: 8px;
+            border-bottom: 1px dashed #ddd;
+        }
+        
+        .bottom-section {
+            flex: 0 0 auto; 
+            display: flex;
+            flex-direction: column;
+        }
+        /* ************************************************************************* */
+
+
+        /* ******************** أنماط تجميع الحقول (شكل البطاقات) ******************** */
+        .data-group {
+            display: flex;
+            flex-wrap: wrap; 
+            gap: 0; 
+            margin-bottom: 5px; 
+        }
+        .data-field {
+            flex: 0 0 20%; 
+            padding: 5px; 
+            border: 1px solid #e0e0e0;
+            background-color: #fcfcfc;
+        }
+        .data-field {
+            border-radius: 0;
+            margin: 0;
+            border-right: none;
+            border-bottom: none;
+            border-left: 1px solid #e0e0e0;
+            border-top: 1px solid #e0e0e0;
+        }
+        .data-group {
+             border-bottom: 1px solid #e0e0e0; 
+             border-right: 1px solid #e0e0e0; 
+             margin: 5px 0; 
+        }
+        .data-field:nth-child(5n) {
+             border-left: none; 
+        }
+        .data-group .data-field:nth-child(n+11) {
+             border-bottom: 1px solid #e0e0e0; 
+        }
+
+        .data-field strong {
+            display: block;
+            font-size: 9px; 
+            color: #777;
+            margin-bottom: 1px;
+            font-weight: normal;
+        }
+        .data-field span {
+            display: block;
+            font-size: 12px; 
+            color: #333;
+            font-weight: 500;
+        }
+        /* ************************************************************************* */
+
+
+        /* أنماط المسار (Itinerary) */
+        .itinerary-box {
+            padding: 8px; 
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            background-color: #fff;
+            margin-top: 5px; 
+            display: flex; 
+            gap: 10px; 
+        }
+        .itinerary-section {
+             flex: 1; 
+        }
+        
+        .itinerary-section h4 {
+            font-size: 13px;
+            font-weight: 600;
+            margin: 3px 0;
+            color: #3f51b5;
+            display: inline-block; 
+            margin-left: 10px; 
+        }
+        
+        .itinerary-steps { 
+            padding-right: 0;
+            margin: 0;
+            font-size: 11px; 
+            list-style: none; 
+            display: inline-block; 
+            vertical-align: top; 
+        }
+        .itinerary-steps li {
+            margin-bottom: 1px;
+            display: inline; 
+        }
+        .itinerary-steps li:after {
+             content: " → "; 
+             color: #9e9e9e;
+             font-weight: bold;
+        }
+        .itinerary-steps li:last-child:after {
+             content: "";
+        }
+
+
+        /* ******************** أنماط الخريطة والملاحظات (السفلي) ******************** */
+        .map-display {
+            text-align: center;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            background-color: #fff;
+            padding: 4px; 
+            flex-grow: 0; 
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .map-display img {
+            max-width: 95%; 
+            max-height: 90%; 
+            width: auto;
+            border: 1px solid #ddd;
+            margin-top: 5px; 
+        }
+        
+        /* صندوق الملاحظات الفردي */
+        .notes-box {
+            white-space: pre-wrap; 
+            border: 1px solid #009688; 
+            padding: 8px; 
+            border-radius: 4px;
+            background-color: #e0f2f1; 
+            min-height: auto; 
+            height: auto;
+            margin-top: 5px; 
+            font-weight: 500;
+            overflow: visible; 
+            line-height: 1.5; 
+            font-size: 12px;
+        }
+
+        /* ******************** أنماط التوقيعات ******************** */
+        .signature-section {
+            display: flex;
+            justify-content: space-around;
+            align-items: flex-end;
+            margin-top: 30px; 
+            padding-top: 15px;
+            border-top: 1px dashed #ddd; 
+        }
+        .signature-box {
+            text-align: center;
+            width: 45%;
+            font-size: 14px;
+            color: #333;
+        }
+        .signature-line {
+            border-bottom: 1px solid #222;
+            margin: 10px auto 0;
+            height: 1px;
+            width: 80%;
+        }
+        .signature-label {
+            margin-top: 5px;
+            font-weight: bold;
+        }
+        /* ******************************************************************* */
+
+
+        .error { color: red; text-align: center; font-size: 1.2em; }
+
+        /* تعديلات الطباعة - تحسين لصفحة واحدة Letter size */
+        @media print {
+            @page {
+                size: letter;
+                margin: 6mm;
+            }
+
+            /* Hide all navigation and control buttons when printing */
+            .print-controls, 
+            .print-controls *, 
+            button,
+            [onclick] {
+                display: none !important;
+                visibility: hidden !important;
+                height: 0 !important;
+                width: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                border: none !important;
+            }
+
+            body { 
+                padding: 0; 
+                margin: 0;
+                font-size: 9pt;
+                width: 100%;
+                height: 100%;
+            }
+            .container { 
+                border: none; 
+                padding: 0; 
+                margin: 0;
+                max-width: 100%;
+                height: 100%; 
+                display: flex;
+                flex-direction: column;
+            }
+            
+            h1 {
+                font-size: 14pt; 
+                margin: 0 0 5px 0; 
+                padding-bottom: 3px;
+            }
+            
+            .content-grid { 
+                flex: 1; 
+                gap: 4px; 
+            }
+
+            .top-section {
+                padding-bottom: 4px; 
+                border-bottom: 1px dashed #ddd;
+            }
+
+            h3 {
+                margin: 4px 0 3px 0; 
+                padding: 0;
+                font-size: 11pt;
+            }
+
+            .bottom-section {
+                padding-top: 4px; 
+            }
+            
+            .data-group {
+                margin: 3px 0;
+            }
+            .data-field {
+                padding: 4px;
+            }
+            .data-field strong { 
+                font-size: 7pt;
+                margin-bottom: 1px;
+            }
+            .data-field span { 
+                font-size: 9pt; 
+            }
+            
+            /* زيادة حجم الخريطة */
+            .map-display { 
+                padding: 4px;
+                max-height: 280px;
+                margin-bottom: 15px;
+            } 
+            .map-display img {
+                max-height: 475px;
+                max-width: 100%;
+                width: auto;
+                margin-top: 3px;
+            } 
+            
+            .itinerary-box {
+                padding: 5px;
+                margin-top: 6px;
+                margin-bottom: 15px;
+            }
+            .itinerary-section h4 {
+                font-size: 8pt;
+                margin: 0 8px 0 0;
+            }
+            .itinerary-steps {
+                font-size: 7pt;
+            }
+            
+            /* Push notes section way down */
+            .note-and-signature-wrapper {
+                margin-top: 220px;
+            }
+            
+            .note-and-signature-wrapper h3 {
+                margin-top: 0;
+                margin-bottom: 5px;
+            }
+            
+            .notes-box {
+                page-break-inside: avoid;
+                min-height: auto;
+                height: auto;
+                font-size: 7pt;
+                line-height: 1.3;
+                padding: 6px;
+                margin-top: 8px;
+            }
+
+            .signature-section {
+                margin-top: 20px; 
+                border-top: 1px dashed #ddd; 
+                padding-top: 8px; 
+                font-size: 8pt;
+                page-break-inside: avoid; 
+            }
+            .signature-box {
+                width: 48%;
+            }
+            .signature-line {
+                border-bottom: 1px solid #000;
+                margin-top: 12px; 
+                margin-bottom: 0;
+            }
+            .signature-label {
+                margin-top: 3px;
+                font-size: 8pt;
+            }
+        }
+
+        .loading-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(255,255,255,0.95);display:flex;align-items:center;justify-content:center;z-index:9999;flex-direction:column;gap:10px}
+        .loading-overlay.hidden{display:none}
+        .spinner-large{border:4px solid #f3f3f3;border-top:4px solid #ff8c42;border-radius:50%;width:50px;height:50px;animation:spin 1s linear infinite}
+        @keyframes spin{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
+    </style>
+</head>
+<body>
+    <div id="loadingOverlay" class="loading-overlay hidden">
+      <div class="spinner-large"></div>
+      <div style="color:#666;font-size:14px">جاري تحميل البيانات...</div>
+    </div>
+    <div class="container">
+        <!-- Navigation buttons - hidden when printing -->
+        <div class="print-controls">
+            
+            <button class="print-btn" onclick="printAndReload()">طباعة (Print)</button>
+            <!-- <button onclick="navigateTo('index')" style="background: #28a745; color: white; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer;">
+                إدخال رحلة جديدة
+            </button> -->
+        </div>
+        
+        <h1>خطة إدارة الرحلة (Journey Management Plan)</h1>
+
+        <div id="printContent" class="content-grid">
+            <p class="error">جاري تحميل البيانات...</p>
+        </div>
+    </div>
+
+    <script>
+        function navigateTo(page) {
+
+
+          
+            google.script.run.withSuccessHandler(function(url) {
+                if (url) {
+                    const baseUrl = url.split('?')[0]; // Remove any existing parameters
+                    window.top.location.href = baseUrl + '?page=' + page;
+                }
+            }).withFailureHandler(function(error) {
+                console.error('Error getting URL:', error);
+                window.top.location.href = window.top.location.pathname + '?page=' + page;
+            }).getPrintUrl();
+
+
+            
+        }
+
+        const printContent = document.getElementById('printContent');
+        
+        /* 
+         * Print function without auto-reload
+         * 
+         * FIXED: Removed automatic page reload after printing
+         * ISSUE: When user cancelled print dialog, page would reload and show white screen
+         * SOLUTION: Let page stay as-is after printing, user navigates using buttons
+         * 
+         * Benefits:
+         * - No white screen on print cancel
+         * - User can reprint if needed
+         * - Stable page state maintained
+         * - Better user experience
+         */
+        function printAndReload() {
+            window.print();
+        }
+
+        function displayData(data) {
+            if (!data || Object.keys(data).length === 0) {
+                printContent.innerHTML = '<p class="error">لم يتم العثور على بيانات الرحلة.</p>';
+                return;
+            }
+
+            // 15 حقلاً: 5 + 5 + 5 = 3 صفوف
+            const allFields = [
+                { key: 'orderNumber', label: 'رقم الأوردر (Order Number)' },
+                { key: 'carrier', label: 'الناقل (Carrier)' },
+                { key: 'vehicleNumber', label: 'رقم المركبة (Vehicle Number)' },
+                { key: 'driverName', label: 'اسم السائق (Driver Name)' },
+                { key: 'phoneNumber', label: 'رقم الهاتف (Phone Number)' },
+                
+                { key: 'governorate', label: 'المحافظة (Governorate)' },
+                { key: 'connectTime', label: 'وقت الربط' },
+                { key: 'estimatedTime', label: 'الوقت المقدر' },
+                { key: 'timeOfArrival', label: 'وقت العودة للمصنع' },
+                { key: 'loadTime', label: 'وقت التفريغ' },
+
+                { key: 'goingMileage', label: 'عداد الأميال الذهاب' },
+                { key: 'arrivalMileage', label: 'عداد الأميال الوصول' },
+                { key: 'returnMileage', label: 'عداد الأميال العودة' },
+                { key: 'dummy1', label: '---' }, 
+                { key: 'dummy2', label: '---' } 
+            ];
+            
+            // ******************** بناء الجزء الأول والثاني (البيانات والمسار) ********************
+            let topSectionHtml = '<div class="top-section">';
+            
+            // تجميع الحقول في حاوية Data Group (5 + 5 + 5)
+            topSectionHtml += '<div class="data-group">';
+            allFields.slice(0, 15).forEach(field => {
+                const value = data[field.key] || '---';
+                topSectionHtml += `
+                    <div class="data-field">
+                        <strong>${field.label}</strong>
+                        <span>${value}</span>
+                    </div>
+                `;
+            });
+            topSectionHtml += '</div>';
+            
+            // قسم المسار (Itinerary) 
+            const goingWay = data.goingWay || [];
+            const returnWay = data.returnWay || [];
+            
+            if (goingWay.length > 0 || returnWay.length > 0) {
+                topSectionHtml += '<div class="itinerary-box">';
+                
+                // مسار الذهاب
+                topSectionHtml += `
+                    <div class="itinerary-section">
+                        <h4>مسار الذهاب (Going Way)</h4>
+                        <ul class="itinerary-steps">
+                             ${goingWay.map(step => `<li>${step}</li>`).join('') || '<li>--- لا يوجد مسار محدد ---</li>'}
+                        </ul>
+                    </div>
+                `;
+
+                // مسار العودة
+                topSectionHtml += `
+                    <div class="itinerary-section">
+                        <h4>مسار العودة (Return Way)</h4>
+                        <ul class="itinerary-steps">
+                             ${returnWay.map(step => `<li>${step}</li>`).join('') || '<li>--- لا يوجد مسار محدد ---</li>'}
+                        </ul>
+                    </div>
+                `;
+                topSectionHtml += '</div>';
+            }
+            topSectionHtml += '</div>'; // نهاية top-section
+
+            
+            // ******************** بناء الجزء الثالث (الخريطة) ********************
+            let bottomSectionHtml = '<div class="bottom-section">';
+
+            // قسم الخريطة (الجزء الثالث)
+            const mapImageSrc = data.mapImageSrc;
+            const areaName = data.area || '---'; 
+
+            bottomSectionHtml += `<h3>خريطة المنطقة (${areaName})</h3>`;
+            if (mapImageSrc && mapImageSrc.length > 0) {
+                bottomSectionHtml += `
+                    <div class="map-display">
+                        <img src="${mapImageSrc}" alt="خريطة المنطقة ${areaName}">
+                    </div>
+                `;
+            } else {
+                bottomSectionHtml += `
+                    <div class="map-display" style="border: 1px dashed #f00; height: 100px;">
+                        <p class="error" style="color: #555;">لا تتوفر صورة خريطة لهذه المنطقة.</p>
+                    </div>
+                `;
+            }
+
+            bottomSectionHtml += '</div>'; // نهاية bottom-section
+
+            
+            // ******************** بناء قسم الملاحظات والتوقيعات (مدمج) ********************
+            
+            // قسم الملاحظات (الجزء الرابع)
+            const rawNotes = data.sheetNotes || `
+                1 - يلتزم السائق بالتوقف للراحة في مكان آمن لمدة 15 دقيقة على الأقل كل ساعتين على الاكثر.
+                2 - يلتزم السائق بعدم تخطي 14 ساعة عمل تتضمن وقت القيادة في اليوم و13 ساعة عمل في الوردية الليلية متضمنة وقت القيادة.
+                3 - على السائق التوقف الفوري عن القيادة في مكان آمن عند الشعور بالإرهاق أو تعب مفاجئ.
+                4 - يلتزم السائق بتقديم النسخة الأصلية إلى إدارة السلامة على الطرق بعد الوصول من الرحلة.
+                5 - لا يتم تحويل أي أوردر بدون موافقة مسبقة من إدارة النقل.
+                6 - لا يتم اعتماد أي فرق كم خلال الرحلة بدون التنسيق مع إدارة النقل.
+                7 - رقم الطوارئ - 01223993307.
+            `;
+            const sheetNotes = rawNotes.trim().replace(/(\r\n|\r|\n)/g, '\n').replace(/\s{2,}/g, ' '); 
+
+            let noteAndSignatureHtml = `
+                <div class="note-and-signature-wrapper">
+                    <h3>ملاحظات </h3>
+                    <div class="notes-box">
+                        ${sheetNotes}
+                    </div>
+
+                    <div class="signature-section">
+                        <div class="signature-box">
+                            <div class="signature-line"></div>
+                            <div class="signature-label">توقيع السائق (Driver Signature)</div>
+                        </div>
+                        <div class="signature-box">
+                            <div class="signature-line"></div>
+                            <div class="signature-label">توقيع مندوب الناقل (Carrier Rep Signature)</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            // دمج الأقسام 
+            printContent.innerHTML = topSectionHtml + bottomSectionHtml + noteAndSignatureHtml;
+        }
+
+        window.onload = function() {
+            document.getElementById('loadingOverlay').classList.remove('hidden');
+            
+            setTimeout(() => {
+              const storedData = localStorage.getItem('jmpPrintData');
+              if (storedData) {
+                const data = JSON.parse(storedData);
+                // ********* للتجربة - بيانات افتراضية (استعادة حجم الخريطة كما طلبته) *********
+                 data.orderNumber = data.orderNumber || '';
+                 data.carrier = data.carrier || '';
+                 data.vehicleNumber = data.vehicleNumber || '';
+                 data.driverName = data.driverName || '';
+                 data.phoneNumber = data.phoneNumber || '';
+                 data.governorate = data.governorate || '';
+                 data.connectTime = data.connectTime || '';
+                 data.loadTime = data.loadTime || '';
+                 data.estimatedTime = data.estimatedTime || '';
+                 data.timeOfArrival = data.timeOfArrival || '';
+                 data.goingMileage = data.goingMileage || '';
+                 data.arrivalMileage = data.arrivalMileage || '';
+                 data.returnMileage = data.returnMileage || '';
+                 // استخدم صورة كبيرة لضمان تكبير الخريطة كما طلبت
+                 data.mapImageSrc = data.mapImageSrc || 'https://via.placeholder.com/600x450?text=LARGE+Map+Image+Placeholder'; 
+
+                 data.goingWay = data.goingWay || ["المصنع", "طريق المحاجر الجديد", "الطريق اوسطى", "الموقع النهائي"];
+                 data.returnWay = data.returnWay || ["الموقع النهائي", "محور الفيوم", "الطريق الاوسطى", "المحاجر الجديدة", "المصنع"];
+                 data.sheetNotes = data.sheetNotes || `
+                     1 - يلتزم السائق بالتوقف للراحة في مكان آمن لمدة 15 دقيقة على الأقل كل ساعتين على الاكثر.
+                     2 - يلتزم السائق بعدم تخطي 14 ساعة عمل تتضمن وقت القيادة في اليوم و13 ساعة عمل في الوردية الليلية متضمنة وقت القيادة.
+                     3 - على السائق التوقف الفوري عن القيادة في مكان آمن عند الشعور بالإرهاق أو تعب مفاجئ.
+                     4 - يلتزم السائق بتقديم النسخة الأصلية إلى إدارة السلامة على الطرق بعد الوصول من الرحلة.
+                     5 - لا يتم تحويل أي أوردر بدون موافقة مسبقة من إدارة النقل.
+                     6 - لا يتم اعتماد أي فرق كم خلال الرحلة بدون التنسيق مع إدارة النقل.
+                     7 - رقم الطوارئ - 01223993307.
+                 `;
+
+                 data.area = data.area || "القناطر الخيرية"; 
+                // ********************************************
+                displayData(data);
+                document.getElementById('loadingOverlay').classList.add('hidden');
+              } else {
+                printContent.innerHTML = `
+                  <div style="text-align:center; padding:40px;">
+                    <p class="error" style="font-size:18px; margin-bottom:20px;">لم يتم العثور على بيانات للطباعة</p>
+                    <p style="color:#666; margin-bottom:30px;">يرجى العودة إلى صفحة إدخال الرحلة وحفظ البيانات أولاً</p>
+                    <button onclick="navigateTo('index')" style="background:#007bff; color:white; border:none; padding:12px 24px; border-radius:4px; cursor:pointer; font-size:16px;">
+                      العودة لإدخال رحلة جديدة
+                    </button>
+                  </div>
+                `;
+                document.getElementById('loadingOverlay').classList.add('hidden');
+              }
+            }, 100);
+        };
+    </script>
+</body>
+</html>

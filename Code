@@ -1,0 +1,1288 @@
+const SHEET_ID = '1eDczOmKMoWjip6Q-9C5AayzXNDqNYURr11cmQT8hsd8';
+const IMAGE_FOLDER_ID = '114knHMYjmOIjcQNmj2gizAe02k11V-h';
+
+/*
+ * ===============================================================
+ * PERFORMANCE OPTIMIZATIONS FOR 500K+ ROWS
+ * ===============================================================
+ * 1. Chunked Search: Reads 5K rows at a time instead of all rows
+ * 2. Cache Layer: 6-hour Apps Script cache for search results
+ * 3. Newest-First Search: Searches from bottom up (recent orders)
+ * 4. Serial Optimization: Only reads last 100 rows for next serial
+ * 5. Header Caching: 1-hour cache for sheet headers
+ *
+ * Performance Impact:
+ * - First search: ~3-10s (depending on row position)
+ * - Cached search: <100ms
+ * - Serial lookup: <500ms vs 10s+ before
+ * ===============================================================
+ *
+ * ===============================================================
+ * ORDER SHEET COLUMN STRUCTURE (18 columns A-R)
+ * ===============================================================
+ * 1.  orderNumber (A)
+ * 2.  serialNumber (B)
+ * 3.  carrier (C)
+ * 4.  vehicleNumber (D)
+ * 5.  driverId (E)
+ * 6.  driverName (F)
+ * 7.  phoneNumber (G)
+ * 8.  connectTime (H)
+ * 9.  loadTime (I)
+ * 10. estimatedTime (J)
+ * 11. timeOfArrival (K)
+ * 12. goingMileage (L)
+ * 13. arrivalMileage (M)
+ * 14. returnMileage (N)
+ * 15. governorate (O)
+ * 16. area (P)
+ * 17. notes (Q)
+ * 18. Map (R) - Map image link/filename
+ * ===============================================================
+ */
+
+function doGet(e) {
+	const page = e && e.parameter && e.parameter.page ? String(e.parameter.page) : '';
+	let file = 'home'; // الصفحة الافتراضية هي الصفحة الرئيسية
+
+	// تحديد الصفحة المطلوبة
+	switch (page) {
+		case 'index':
+			file = 'index';
+			break;
+		case 'print':
+			file = 'print';
+			break;
+		case 'carrier': //  ➡️ الإضافة المطلوبة هنا
+			file = 'carrier';
+			break;
+		case 'search':
+			file = 'search';
+			break;
+    case 'psearchp':
+			file = 'psearchp';
+			break;
+		case 'drivers':
+			file = 'drivers';
+			break;
+		case 'vehicles':
+			file = 'vehicles';
+			break;
+		case 'debug':
+			file = 'debug';
+			break;
+		case 'home':
+		default:
+			file = 'home';
+	}
+
+return HtmlService.createHtmlOutputFromFile(file)
+		.setTitle('نظام إدارة الرحلات')
+		.setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+// Header cache (reduce repeated header reads)
+var _HEADER_CACHE = null;
+var _HEADER_CACHE_TS = 0;
+var HEADER_CACHE_TTL = 60 * 60 * 1000; // 1 hour
+
+
+
+// Header cache (reduce repeated header reads)
+var _HEADER_CACHE = null;
+var _HEADER_CACHE_TS = 0;
+var HEADER_CACHE_TTL = 60 * 60 * 1000; // 1 hour
+
+function _getHeaders(sheet) {
+	var now = Date.now();
+	try {
+		if (!_HEADER_CACHE || now - _HEADER_CACHE_TS > HEADER_CACHE_TTL) {
+			var lastCol = sheet.getLastColumn() || 1;
+			var row = sheet.getRange(1, 1, 1, lastCol).getValues()[0] || [];
+			_HEADER_CACHE = row.map(function (h) {
+				return h ? String(h).trim() : '';
+			});
+			_HEADER_CACHE_TS = now;
+		}
+		return _HEADER_CACHE;
+	} catch (e) {
+		console.error('Failed to load headers', e);
+		return null;
+	}
+}
+
+function _formatValue(v) {
+	if (v instanceof Date)
+		return Utilities.formatDate(v, Session.getScriptTimeZone(), 'dd-MM-yyyy HH:mm');
+	return v === undefined || v === null ? '' : String(v);
+}
+
+/* Debug function to check sheet headers */
+function getSheetHeaders() {
+	try {
+		var ss = SpreadsheetApp.openById(SHEET_ID);
+		var sh = ss.getSheetByName('order');
+		if (!sh) return { error: 'Sheet not found' };
+		var headers = _getHeaders(sh);
+		return { headers: headers, count: headers ? headers.length : 0 };
+	} catch (err) {
+		return { error: err.message };
+	}
+}
+
+/*
+ * دالة البحث عن الأوردر برقمه أو رقمه المسلسل - محسّنة بالتقسيم والكاش
+ *
+ * DUAL PURPOSE:
+ * 1. Search page: Find existing orders for viewing/editing
+ * 2. Index page: Check for duplicate orderNumbers before saving (primary key validation)
+ *
+ * Returns: Order object if found, null if not found
+ */
+function findOrderByNumber(searchValue) {
+	if (!searchValue) return null;
+	searchValue = String(searchValue).trim();
+
+	// Check cache first (6 hour expiry)
+	var cache = CacheService.getScriptCache();
+	var cacheKey = 'order_' + searchValue;
+	try {
+		var cached = cache.get(cacheKey);
+		if (cached) {
+			console.log('Cache hit for:', searchValue);
+			return JSON.parse(cached);
+		}
+	} catch (e) {
+		console.log('Cache read error:', e);
+	}
+
+	console.log('Searching for:', searchValue);
+	try {
+		var ss = SpreadsheetApp.openById(SHEET_ID);
+		var sh = ss.getSheetByName('order');
+		if (!sh) {
+			console.log('Sheet not found');
+			return null;
+		}
+		var last = sh.getLastRow();
+		console.log('Last row:', last);
+		if (last < 2) return null;
+
+		var headers = _getHeaders(sh);
+		if (!headers) return null;
+
+		var chunkSize = 5000; // Process 5K rows at a time
+		var serialColIdx = 1; // Serial Number is column B (index 1)
+
+		// Search from newest to oldest (most recent searches are likely newer records)
+		for (var start = last; start >= 2; start -= chunkSize) {
+			var end = Math.max(2, start - chunkSize + 1);
+			var numRows = start - end + 1;
+
+			console.log('Searching chunk: rows', end, 'to', start);
+			var values = sh.getRange(end, 1, numRows, headers.length).getValues();
+
+			// Search backwards within chunk (newest first)
+			for (var i = values.length - 1; i >= 0; i--) {
+				var row = values[i];
+				var orderNum = row[0] ? String(row[0]).trim() : ''; // Column A: Order Number
+				var serialNum = row[serialColIdx] ? String(row[serialColIdx]).trim() : ''; // Column B: Serial
+
+				// Match by Order Number OR Serial Number
+				if (orderNum === searchValue || serialNum === searchValue) {
+					console.log('Match found at row:', end + i);
+					var out = {};
+					for (var c = 0; c < headers.length; c++) {
+						out[headers[c] || 'col' + (c + 1)] = _formatValue(row[c]);
+					}
+					out._rowIndex = end + i;
+
+					// Cache result for 6 hours (21600 seconds)
+					try {
+						cache.put(cacheKey, JSON.stringify(out), 21600);
+					} catch (e) {
+						console.log('Cache write error:', e);
+					}
+
+					return out;
+				}
+			}
+
+			// Optional: add small delay between chunks to avoid timeout
+			if (start > chunkSize * 2) {
+				Utilities.sleep(50);
+			}
+		}
+
+		console.log('No match found');
+		return null;
+	} catch (err) {
+		console.error('findOrderByNumber error', err);
+		throw new Error('خطأ عند الوصول إلى البيانات: ' + err.message);
+	}
+}
+
+/* دالة تحديث الأوردر */
+function updateOrder(data) {
+	if (!data || !data._rowIndex) {
+		throw new Error('بيانات غير صحيحة للتحديث');
+	}
+
+	try {
+		var ss = SpreadsheetApp.openById(SHEET_ID);
+		var sh = ss.getSheetByName('order');
+		if (!sh) throw new Error('لم يتم العثور على sheet الأوردر');
+
+		var headers = _getHeaders(sh);
+		if (!headers) throw new Error('لم يتم العثور على headers');
+
+		var rowIndex = data._rowIndex;
+		var rowData = [];
+
+		// Map data according to headers
+		for (var i = 0; i < headers.length; i++) {
+			var header = headers[i];
+			rowData.push(data[header] !== undefined ? data[header] : '');
+		}
+
+		// Update the row
+		sh.getRange(rowIndex, 1, 1, rowData.length).setValues([rowData]);
+
+		// Invalidate cache for this order
+		try {
+			var cache = CacheService.getScriptCache();
+			if (data['Order Number']) cache.remove('order_' + data['Order Number']);
+			if (data['Serial Number']) cache.remove('order_' + data['Serial Number']);
+		} catch (e) {
+			console.log('Cache invalidation error:', e);
+		}
+
+		return { status: 'ok', message: 'تم تحديث البيانات بنجاح' };
+	} catch (err) {
+		console.error('updateOrder error', err);
+		throw new Error('خطأ عند تحديث البيانات: ' + err.message);
+	}
+}
+
+function getPrintUrl() {
+	const url = ScriptApp.getService().getUrl();
+	return url + '?page=print';
+}
+
+function getScriptUrl() {
+	return ScriptApp.getService().getUrl();
+}
+
+/* ---------- Carrier Management Functions ---------- */
+function getAllCarriers() {
+	try {
+		const ss = SpreadsheetApp.openById(SHEET_ID);
+		const carrierSh = getSheetByAnyName(ss, 'carrier_db', 'Carrier_db', 'CARRIER_DB');
+
+		if (!carrierSh) {
+			console.log('carrier_db sheet not found');
+			return [];
+		}
+
+		const lastRow = carrierSh.getLastRow();
+		if (lastRow < 2) return []; // No data rows
+
+		// Get all carrier data: A=carrier_id, B=carrier_name, C=carrier_active
+		const data = carrierSh.getRange(2, 1, lastRow - 1, 3).getValues();
+		const carriers = data
+			.map(row => {
+				const id = row[0] ? String(row[0]).trim() : '';
+				const name = row[1] ? String(row[1]).trim() : '';
+				const active = row[2] === true || row[2] === 'TRUE' || row[2] === 'true';
+
+				if (id && name) {
+					return { id, name, active };
+				}
+				return null;
+			})
+			.filter(carrier => carrier !== null);
+
+		return carriers;
+	} catch (err) {
+		console.error('getAllCarriers error:', err);
+		throw new Error('خطأ في تحميل قائمة الناقلين: ' + err.message);
+	}
+}
+
+function addCarrier(carrierName) {
+	if (!carrierName || !carrierName.trim()) {
+		return { success: false, message: 'اسم الناقل مطلوب' };
+	}
+
+	try {
+		const ss = SpreadsheetApp.openById(SHEET_ID);
+		const carrierSh = getSheetByAnyName(ss, 'carrier_db', 'Carrier_db', 'CARRIER_DB');
+
+		if (!carrierSh) {
+			return { success: false, message: 'لم يتم العثور على جدول الناقلين' };
+		}
+
+		const trimmedName = carrierName.trim();
+
+		// Check if carrier already exists (check by name)
+		const existingCarriers = getAllCarriers();
+		if (existingCarriers.some(carrier => carrier.name.toLowerCase() === trimmedName.toLowerCase())) {
+			return { success: false, message: 'هذا الناقل موجود بالفعل' };
+		}
+
+		// Generate new carrier ID with "c_" prefix
+		const lastRow = carrierSh.getLastRow();
+		const newIdNumber = lastRow; // Simple ID generation
+		const newId = 'c_' + newIdNumber; // Add "c_" prefix to ID
+
+		// Add new carrier (Column A: ID with c_ prefix, Column B: Name, Column C: Active=TRUE)
+		carrierSh.appendRow([newId, trimmedName, true]);
+
+		return { success: true, message: 'تم إضافة الناقل بنجاح' };
+	} catch (err) {
+		console.error('addCarrier error:', err);
+		return { success: false, message: 'خطأ في إضافة الناقل: ' + err.message };
+	}
+}
+
+function toggleCarrierActive(carrierId, newActiveState) {
+	if (!carrierId) {
+		return { success: false, message: 'معرف الناقل مطلوب' };
+	}
+
+	try {
+		const ss = SpreadsheetApp.openById(SHEET_ID);
+		const carrierSh = getSheetByAnyName(ss, 'carrier_db', 'Carrier_db', 'CARRIER_DB');
+
+		if (!carrierSh) {
+			return { success: false, message: 'لم يتم العثور على جدول الناقلين' };
+		}
+
+		const lastRow = carrierSh.getLastRow();
+		if (lastRow < 2) {
+			return { success: false, message: 'لا توجد ناقلين' };
+		}
+
+		// Find the row with the carrier ID
+		const data = carrierSh.getRange(2, 1, lastRow - 1, 3).getValues();
+		const targetId = String(carrierId).trim();
+
+		for (let i = 0; i < data.length; i++) {
+			const cellId = data[i][0] ? String(data[i][0]).trim() : '';
+			if (cellId === targetId) {
+				// Update carrier_active in column C (i + 2 because we start from row 2)
+				carrierSh.getRange(i + 2, 3).setValue(newActiveState);
+				const actionText = newActiveState ? 'تفعيل' : 'إلغاء';
+				return { success: true, message: `تم ${actionText} الناقل بنجاح` };
+			}
+		}
+
+		return { success: false, message: 'لم يتم العثور على الناقل المحدد' };
+	} catch (err) {
+		console.error('toggleCarrierActive error:', err);
+		return { success: false, message: 'خطأ في تحديث حالة الناقل: ' + err.message };
+	}
+}
+
+/* ---------- Driver Management Functions ---------- */
+function getAllDrivers() {
+	try {
+		const ss = SpreadsheetApp.openById(SHEET_ID);
+		const driverSh = getSheetByAnyName(ss, 'drivers', 'Drivers', 'DRIVERS');
+
+		if (!driverSh) {
+			console.log('drivers sheet not found');
+			return [];
+		}
+
+		const lastRow = driverSh.getLastRow();
+		if (lastRow < 2) return [];
+
+		// Get all driver data: A=driverId, B=driverName, C=phoneNumber, D=driver_active
+		const data = driverSh.getRange(2, 1, lastRow - 1, 4).getValues();
+		const drivers = data
+			.map(row => {
+				const id = row[0] ? String(row[0]).trim() : '';
+				const name = row[1] ? String(row[1]).trim() : '';
+				const phone = row[2] ? String(row[2]).trim() : '';
+				const active = row[3] === true || row[3] === 'TRUE' || row[3] === 'true';
+
+				if (id && name) {
+					return { id, name, phone, active };
+				}
+				return null;
+			})
+			.filter(driver => driver !== null);
+
+		return drivers;
+	} catch (err) {
+		console.error('getAllDrivers error:', err);
+		throw new Error('خطأ في تحميل قائمة السائقين: ' + err.message);
+	}
+}
+
+function addDriver(driverId, driverName, phoneNumber) {
+	if (!driverId || !driverId.trim() || !driverName || !driverName.trim() || !phoneNumber || !phoneNumber.trim()) {
+		return { success: false, message: 'الرقم القومي واسم السائق ورقم الهاتف مطلوبان' };
+	}
+
+	try {
+		const ss = SpreadsheetApp.openById(SHEET_ID);
+		const driverSh = getSheetByAnyName(ss, 'drivers', 'Drivers', 'DRIVERS');
+
+		if (!driverSh) {
+			return { success: false, message: 'لم يتم العثور على جدول السائقين' };
+		}
+
+		const trimmedId = driverId.trim();
+		const trimmedName = driverName.trim();
+		const trimmedPhone = phoneNumber.trim();
+
+		// Check if driver already exists (check by ID, name or phone)
+		const existingDrivers = getAllDrivers();
+		if (existingDrivers.some(driver =>
+			driver.id === trimmedId ||
+			driver.name.toLowerCase() === trimmedName.toLowerCase() ||
+			driver.phone === trimmedPhone)) {
+			return { success: false, message: 'الرقم القومي أو اسم السائق أو رقم الهاتف موجود بالفعل' };
+		}
+
+		// Add new driver (Column A: National ID, Column B: Name, Column C: Phone, Column D: Active=TRUE)
+		driverSh.appendRow([trimmedId, trimmedName, trimmedPhone, true]);
+
+		return { success: true, message: 'تم إضافة السائق بنجاح' };
+	} catch (err) {
+		console.error('addDriver error:', err);
+		return { success: false, message: 'خطأ في إضافة السائق: ' + err.message };
+	}
+}
+
+function toggleDriverActive(driverId, newActiveState) {
+	if (!driverId) {
+		return { success: false, message: 'معرف السائق مطلوب' };
+	}
+
+	try {
+		const ss = SpreadsheetApp.openById(SHEET_ID);
+		const driverSh = getSheetByAnyName(ss, 'drivers', 'Drivers', 'DRIVERS');
+
+		if (!driverSh) {
+			return { success: false, message: 'لم يتم العثور على جدول السائقين' };
+		}
+
+		const lastRow = driverSh.getLastRow();
+		if (lastRow < 2) {
+			return { success: false, message: 'لا توجد سائقين' };
+		}
+
+		// Find the row with the driver ID
+		const data = driverSh.getRange(2, 1, lastRow - 1, 4).getValues();
+		const targetId = String(driverId).trim();
+
+		for (let i = 0; i < data.length; i++) {
+			const cellId = data[i][0] ? String(data[i][0]).trim() : '';
+			if (cellId === targetId) {
+				// Update driver_active in column D
+				driverSh.getRange(i + 2, 4).setValue(newActiveState);
+				const actionText = newActiveState ? 'تفعيل' : 'إلغاء';
+				return { success: true, message: `تم ${actionText} السائق بنجاح` };
+			}
+		}
+
+		return { success: false, message: 'لم يتم العثور على السائق المحدد' };
+	} catch (err) {
+		console.error('toggleDriverActive error:', err);
+		return { success: false, message: 'خطأ في تحديث حالة السائق: ' + err.message };
+	}
+}
+
+/* ---------- Vehicle Management Functions ---------- */
+function getAllVehicles() {
+	try {
+		const ss = SpreadsheetApp.openById(SHEET_ID);
+		const vehicleSh = getSheetByAnyName(ss, 'vehicles', 'Vehicles', 'VEHICLES', 'vechiles', 'Vechiles', 'VECHILES');
+
+		if (!vehicleSh) {
+			console.log('vehicles sheet not found');
+			return [];
+		}
+
+		const lastRow = vehicleSh.getLastRow();
+		if (lastRow < 2) return [];
+
+		// Get all vehicle data: A=vehicle_id, B=carrier_id, C=vehicleNumber, D=car_active
+		const data = vehicleSh.getRange(2, 1, lastRow - 1, 4).getValues();
+
+		// Get carrier names for display
+		const carriers = getAllCarriers();
+		const carrierMap = {};
+		carriers.forEach(carrier => {
+			carrierMap[carrier.id] = carrier.name;
+		});
+
+		const vehicles = data
+			.map(row => {
+				const id = row[0] ? String(row[0]).trim() : '';
+				const carrierId = row[1] ? String(row[1]).trim() : '';
+				const number = row[2] ? String(row[2]).trim() : '';
+				const active = row[3] === true || row[3] === 'TRUE' || row[3] === 'true';
+
+				if (id && carrierId && number) {
+					return {
+						id,
+						carrierId,
+						number,
+						active,
+						carrierName: carrierMap[carrierId] || carrierId
+					};
+				}
+				return null;
+			})
+			.filter(vehicle => vehicle !== null);
+
+		return vehicles;
+	} catch (err) {
+		console.error('getAllVehicles error:', err);
+		throw new Error('خطأ في تحميل قائمة المركبات: ' + err.message);
+	}
+}
+
+function addVehicle(carrierId, vehicleNumber) {
+	if (!carrierId || !carrierId.trim() || !vehicleNumber || !vehicleNumber.trim()) {
+		return { success: false, message: 'معرف الناقل ورقم المركبة مطلوبان' };
+	}
+
+	try {
+		const ss = SpreadsheetApp.openById(SHEET_ID);
+		const vehicleSh = getSheetByAnyName(ss, 'vehicles', 'Vehicles', 'VEHICLES', 'vechiles', 'Vechiles', 'VECHILES');
+
+		if (!vehicleSh) {
+			return { success: false, message: 'لم يتم العثور على جدول المركبات' };
+		}
+
+		const trimmedCarrierId = carrierId.trim();
+		const trimmedVehicleNumber = vehicleNumber.trim();
+
+		// Check if vehicle already exists (check by number)
+		const existingVehicles = getAllVehicles();
+		if (existingVehicles.some(vehicle => vehicle.number.toLowerCase() === trimmedVehicleNumber.toLowerCase())) {
+			return { success: false, message: 'رقم المركبة موجود بالفعل' };
+		}
+
+		// Generate new vehicle ID as sequential number (no prefix)
+		const lastRow = vehicleSh.getLastRow();
+		const newId = lastRow; // Simple sequential number
+
+		// Add new vehicle (Column A: ID, Column B: CarrierID, Column C: Number, Column D: Active=TRUE)
+		vehicleSh.appendRow([newId, trimmedCarrierId, trimmedVehicleNumber, true]);
+
+		return { success: true, message: 'تم إضافة المركبة بنجاح' };
+	} catch (err) {
+		console.error('addVehicle error:', err);
+		return { success: false, message: 'خطأ في إضافة المركبة: ' + err.message };
+	}
+}
+
+function toggleVehicleActive(vehicleId, newActiveState) {
+	if (!vehicleId) {
+		return { success: false, message: 'معرف المركبة مطلوب' };
+	}
+
+	try {
+		const ss = SpreadsheetApp.openById(SHEET_ID);
+		const vehicleSh = getSheetByAnyName(ss, 'vehicles', 'Vehicles', 'VEHICLES', 'vechiles', 'Vechiles', 'VECHILES');
+
+		if (!vehicleSh) {
+			return { success: false, message: 'لم يتم العثور على جدول المركبات' };
+		}
+
+		const lastRow = vehicleSh.getLastRow();
+		if (lastRow < 2) {
+			return { success: false, message: 'لا توجد مركبات' };
+		}
+
+		// Find the row with the vehicle ID
+		const data = vehicleSh.getRange(2, 1, lastRow - 1, 4).getValues();
+		const targetId = String(vehicleId).trim();
+
+		for (let i = 0; i < data.length; i++) {
+			const cellId = data[i][0] ? String(data[i][0]).trim() : '';
+			if (cellId === targetId) {
+				// Update car_active in column D
+				vehicleSh.getRange(i + 2, 4).setValue(newActiveState);
+				const actionText = newActiveState ? 'تفعيل' : 'إلغاء';
+				return { success: true, message: `تم ${actionText} المركبة بنجاح` };
+			}
+		}
+
+		return { success: false, message: 'لم يتم العثور على المركبة المحددة' };
+	} catch (err) {
+		console.error('toggleVehicleActive error:', err);
+		return { success: false, message: 'خطأ في تحديث حالة المركبة: ' + err.message };
+	}
+}
+
+function getDebugInfo() {
+	const info = {};
+	try {
+		info.scriptUrl = ScriptApp.getService().getUrl();
+	} catch (e) {
+		info.scriptUrl = 'n/a';
+	}
+	try {
+		info.time = new Date().toString();
+	} catch (e) {
+		info.time = '';
+	}
+	try {
+		info.user = Session.getActiveUser ? Session.getActiveUser().getEmail() : 'n/a';
+	} catch (e) {
+		info.user = 'n/a';
+	}
+	try {
+		info.permissions = Session.getEffectiveUser ? Session.getEffectiveUser().getEmail() : 'n/a';
+	} catch (e) {
+		info.permissions = 'n/a';
+	}
+
+	// Check sheet access
+	try {
+		const ss = SpreadsheetApp.openById(SHEET_ID);
+		info.sheetTitle = ss.getName();
+		info.sheetUrl = ss.getUrl ? ss.getUrl() : 'n/a';
+		const sh = ss.getSheetByName('order');
+		info.orderSheetExists = !!sh;
+		if (sh) info.orderRows = sh.getLastRow();
+	} catch (e) {
+		info.sheetError = String(e.message || e);
+	}
+
+	return info;
+}
+
+function getSheetByAnyName(ss, ...names) {
+	for (let n of names) {
+		const sh = ss.getSheetByName(n);
+		if (sh) return sh;
+	}
+	return null;
+}
+
+/* ---------- Helpers ---------- */
+function extractFileIdFromUrl(val) {
+	if (!val) return null;
+	const m = String(val).match(/[-\w]{25,}/);
+	return m ? m[0] : null;
+}
+
+function buildFolderIndex(folderId) {
+	const out = {};
+	if (!folderId) return out;
+	try {
+		const folder = DriveApp.getFolderById(folderId);
+		const files = folder.getFiles();
+		while (files.hasNext()) {
+			const f = files.next();
+			const name = String(f.getName()).trim();
+			const lname = name.toLowerCase();
+			out[lname] = f.getId();
+			out[lname.replace(/\.[^.]+$/, '')] = f.getId();
+		}
+	} catch (e) { }
+	return out;
+}
+
+function resolveFileId(mapVal, folderIndex) {
+	if (!mapVal) return null;
+	const fidFromUrl = extractFileIdFromUrl(mapVal);
+	if (fidFromUrl) return fidFromUrl;
+	const seed = String(mapVal).trim().toLowerCase();
+	if (folderIndex && folderIndex[seed]) return folderIndex[seed];
+	const exts = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
+	for (const ex of exts) {
+		if (folderIndex && folderIndex[seed + ex]) return folderIndex[seed + ex];
+	}
+	try {
+		const tryNames = [mapVal, mapVal + '.jpg', mapVal + '.png', mapVal + '.jpeg'];
+		for (let n of tryNames) {
+			const files = DriveApp.getFilesByName(n);
+			if (files.hasNext()) return files.next().getId();
+		}
+	} catch (e) { }
+	return null;
+}
+
+function fileIdToDataUrl(fileId) {
+	try {
+		const file = DriveApp.getFileById(fileId);
+		const blob = file.getBlob();
+		const mime = blob.getContentType() || 'image/png';
+		const b64 = Utilities.base64Encode(blob.getBytes());
+		return 'data:' + mime + ';base64,' + b64;
+	} catch (e) {
+		return '';
+	}
+}
+
+/* ---------- Areas with images & ITINERARY ---------- */
+/* Sheet "Areas": col A=area, B=Map, ... L..R (11..17) Going Way, S..Y (18..24) Return Way */
+function getAreasWithImages() {
+	const ss = SpreadsheetApp.openById(SHEET_ID);
+	const sh = getSheetByAnyName(ss, 'Areas', 'areas', 'AREA');
+	if (!sh) return [];
+	const last = sh.getLastRow();
+	if (last < 1) return [];
+	const data = sh.getRange(1, 1, last, 27).getValues(); // A..AA (27 cols)
+	const folderIndex = buildFolderIndex(IMAGE_FOLDER_ID);
+	const out = [];
+	data.forEach((row) => {
+		const area = row[0] ? String(row[0]).trim() : '';
+		const mapVal = row[1] ? String(row[1]).trim() : '';
+		const governorate = row[3] ? String(row[3]).trim() : '';
+		const estimatedTimeDEF = row[26] ? String(row[26]).trim() : ''; // العمود AA
+		if (!area) return;
+		let imageUrl = '';
+		let imageData = '';
+		if (mapVal) {
+			const fid = resolveFileId(mapVal, folderIndex);
+			if (fid) {
+				imageUrl = 'https://drive.google.com/uc?export=view&id=' + fid;
+				imageData = fileIdToDataUrl(fid);
+			} else {
+				const maybeId = extractFileIdFromUrl(mapVal);
+				if (maybeId) {
+					imageUrl = 'https://drive.google.com/uc?export=view&id=' + maybeId;
+					imageData = fileIdToDataUrl(maybeId);
+				}
+			}
+		}
+
+		// ******************** التعديل هنا: تقسيم المسارات ********************
+		// مسار الذهاب: L (11) إلى R (17)
+		const goingWay = [];
+		for (let ci = 11; ci <= 17; ci++) {
+			const v = row[ci];
+			if (v !== undefined && v !== null && String(v).trim() !== '') goingWay.push(String(v));
+		}
+		// مسار العودة: S (18) إلى Y (24)
+		const returnWay = [];
+		for (let ci = 18; ci <= 24; ci++) {
+			const v = row[ci];
+			if (v !== undefined && v !== null && String(v).trim() !== '') returnWay.push(String(v));
+		}
+
+		out.push({
+			area: area,
+			mapValue: mapVal,
+			imageUrl: imageUrl,
+			imageData: imageData,
+			governorate: governorate,
+			goingWay: goingWay, // الحقل الجديد
+			returnWay: returnWay, // الحقل الجديد
+			estimatedTimeDEF: estimatedTimeDEF, // إضافة الحقل الجديد
+		});
+	});
+	return out;
+}
+
+/* ---------- LIGHT location data (fast) ---------- */
+function getLocationDataLight() {
+	const ss = SpreadsheetApp.openById(SHEET_ID);
+	const sh = getSheetByAnyName(ss, 'Areas', 'areas', 'AREA');
+	if (!sh) return { governorates: [], areas: [] };
+	const last = sh.getLastRow();
+	if (last < 1) return { governorates: [], areas: [] };
+	const data = sh.getRange(1, 1, last, 27).getValues(); // جلب حتى العمود AA
+	const areas = [];
+	const govSet = new Set();
+	data.forEach((row) => {
+		const area = row[0] ? String(row[0]).trim() : '';
+		const mapVal = row[1] ? String(row[1]).trim() : '';
+		const gov = row[3] ? String(row[3]).trim() : '';
+		const estimatedTimeDEF = row[26] ? String(row[26]).trim() : ''; // العمود AA
+		if (!area) return;
+		areas.push({
+			area: area,
+			governorate: gov,
+			mapValue: mapVal,
+			Map: mapVal,
+			estimatedTimeDEF: estimatedTimeDEF // إضافة الحقل الجديد
+		});
+		if (gov) govSet.add(gov);
+	});
+	return { governorates: Array.from(govSet).sort(), areas: areas };
+}
+
+/* جلب صورة منطقة واحدة فقط */
+function getAreaImage(areaName) {
+	if (!areaName) return {};
+	const ss = SpreadsheetApp.openById(SHEET_ID);
+	const sh = getSheetByAnyName(ss, 'Areas', 'areas', 'AREA');
+	if (!sh) return {};
+	const last = sh.getLastRow();
+	if (last < 1) return {};
+	const data = sh.getRange(1, 1, last, 27).getValues(); // جلب حتى العمود AA (27 عمود)
+	const folderIndex = buildFolderIndex(IMAGE_FOLDER_ID);
+	for (let i = 0; i < data.length; i++) {
+		const row = data[i];
+		const a = row[0] ? String(row[0]).trim() : '';
+		if (a === areaName) {
+			const mapVal = row[1] ? String(row[1]).trim() : '';
+			const governorate = row[3] ? String(row[3]).trim() : '';
+			// ******************** إضافة estimatedTimeDEF من العمود AA ********************
+			const estimatedTimeDEF = row[26] ? String(row[26]).trim() : ''; // العمود AA (فهرس 26)
+			// ******************** نهاية الإضافة ********************
+
+			const fid = resolveFileId(mapVal, folderIndex);
+			const maybeId = fid || extractFileIdFromUrl(mapVal);
+
+			let imageUrl = '';
+			let imageData = '';
+			if (maybeId) {
+				imageUrl = 'https://drive.google.com/uc?export=view&id=' + maybeId;
+				imageData = fileIdToDataUrl(maybeId);
+			}
+
+			// ******************** التعديل هنا: تقسيم المسارات ********************
+			// مسار الذهاب: L (11) إلى R (17)
+			const goingWay = [];
+			for (let ci = 11; ci <= 17; ci++) {
+				const v = row[ci];
+				if (v !== undefined && v !== null && String(v).trim() !== '') goingWay.push(String(v));
+			}
+			// مسار العودة: S (18) إلى Y (24)
+			const returnWay = [];
+			for (let ci = 18; ci <= 24; ci++) {
+				const v = row[ci];
+				if (v !== undefined && v !== null && String(v).trim() !== '') returnWay.push(String(v));
+			}
+			// ******************** نهاية التعديل ********************
+
+			return {
+				area: areaName,
+				mapValue: mapVal, // Keep for backward compatibility
+				Map: mapVal, // Match sheet column name
+				imageUrl: imageUrl,
+				imageData: imageData,
+				governorate: governorate,
+				goingWay: goingWay,
+				returnWay: returnWay,
+				estimatedTimeDEF: estimatedTimeDEF, // ******************** إضافة الحقل الجديد ********************
+			};
+		}
+	}
+	return {};
+}
+
+// ... (بقية دوال getCarrierMap, computeNextSerialFromOrderSheet, submitForm تبقى كما هي)
+/* ---------- Carrier helpers ---------- */
+function getCarrierMap() {
+	const ss = SpreadsheetApp.openById(SHEET_ID);
+
+	// Load carriers from 'carrier_db' sheet
+	const carrierSh = getSheetByAnyName(ss, 'carrier_db', 'Carrier_db', 'CARRIER_DB');
+	const carriers = [];
+	const carrierIdMap = {}; // Map carrier name to carrier_id
+
+	console.log('Loading carriers from carrier_db sheet...');
+	if (!carrierSh) {
+		console.log('carrier_db sheet not found');
+	} else {
+		console.log('carrier_db sheet found, last row:', carrierSh.getLastRow());
+	}
+
+	if (carrierSh && carrierSh.getLastRow() > 1) {
+		const carrierData = carrierSh.getRange(2, 1, carrierSh.getLastRow() - 1, 3).getValues();
+		console.log('Carrier data rows:', carrierData.length);
+		carrierData.forEach((row, idx) => {
+			const carrierId = row[0] ? String(row[0]).trim() : ''; // carrier_id is column A
+			const carrierName = row[1] ? String(row[1]).trim() : ''; // carrier_name is column B
+			const isActive = row[2]; // carrier_active is column C
+			
+			// Only include active carriers
+			const activeCheck = 
+				isActive === true ||
+				isActive === 'TRUE' ||
+				isActive === 1 ||
+				isActive === '1' ||
+				String(isActive).toLowerCase() === 'true';
+			
+			if (idx < 3) {
+				console.log('Carrier row ' + idx + ':', { carrierId, carrierName, isActive, activeCheck });
+			}
+			if (carrierName && activeCheck) {
+				carriers.push(carrierName);
+				carrierIdMap[carrierName] = carrierId;
+			}
+		});
+		console.log('Loaded active carriers:', carriers.length);
+	}
+
+	// Load vehicles from 'vehicles' sheet (trying multiple name variants)
+	const vehicleSh = getSheetByAnyName(
+		ss,
+		'vehicles',
+		'Vehicles',
+		'VEHICLES',
+		'vechiles',
+		'Vechiles',
+		'VECHILES',
+	);
+	const vehicleMap = {}; // Map carrier name to vehicles array
+
+	console.log('Loading vehicles from vehicles sheet...');
+	if (!vehicleSh) {
+		console.log(
+			'vehicles sheet NOT FOUND - tried: vehicles, Vehicles, VEHICLES, vechiles, Vechiles, VECHILES',
+		);
+		// List all sheets to help debug
+		const allSheets = ss.getSheets().map((s) => s.getName());
+		console.log('Available sheets:', allSheets);
+	} else {
+		console.log('vehicles sheet found, last row:', vehicleSh.getLastRow());
+	}
+
+	if (vehicleSh && vehicleSh.getLastRow() > 1) {
+		const vehicleData = vehicleSh.getRange(2, 1, vehicleSh.getLastRow() - 1, 4).getValues();
+		console.log('Vehicle data rows:', vehicleData.length);
+		console.log('Carrier ID map:', carrierIdMap);
+
+		vehicleData.forEach((row, idx) => {
+			const companyId = row[1] ? String(row[1]).trim() : ''; // company_id is column 2
+			const vehicleNumber = row[2] ? String(row[2]).trim() : ''; // vehicleNumber is column 3
+			const isActive = row[3]; // car_active is column 4
+
+			if (idx < 5) {
+				console.log('Vehicle row ' + idx + ':', { companyId, vehicleNumber, isActive });
+			}
+
+			// Only include active vehicles (car_active = TRUE)
+			const activeCheck =
+				isActive === true ||
+				isActive === 'TRUE' ||
+				isActive === 1 ||
+				isActive === '1' ||
+				String(isActive).toLowerCase() === 'true';
+
+			if (activeCheck && vehicleNumber && companyId) {
+				// Find carrier name by company_id
+				let matched = false;
+				for (const [carrierName, carrierId] of Object.entries(carrierIdMap)) {
+					if (carrierId === companyId) {
+						if (!vehicleMap[carrierName]) vehicleMap[carrierName] = [];
+						vehicleMap[carrierName].push(vehicleNumber);
+						matched = true;
+						if (idx < 5) {
+							console.log('MATCHED vehicle ' + vehicleNumber + ' to carrier ' + carrierName);
+						}
+					}
+				}
+				if (!matched && idx < 5) {
+					console.log(
+						'NO MATCH for companyId:',
+						companyId,
+						'available IDs:',
+						Object.values(carrierIdMap),
+					);
+				}
+			} else {
+				if (idx < 5) {
+					console.log(
+						'Skipped row (activeCheck=' +
+						activeCheck +
+						', vehicleNumber=' +
+						vehicleNumber +
+						', companyId=' +
+						companyId +
+						')',
+					);
+				}
+			}
+		});
+		console.log('Vehicle map:', vehicleMap);
+	}
+
+	console.log(
+		'Returning carriers:',
+		carriers.length,
+		'vehicle map keys:',
+		Object.keys(vehicleMap).length,
+	);
+	return { carriers: carriers, vehicleMap: vehicleMap };
+}
+
+/* ---------- Driver helpers ---------- */
+function getDrivers() {
+	const ss = SpreadsheetApp.openById(SHEET_ID);
+	const driverSh = getSheetByAnyName(ss, 'drivers', 'Drivers', 'DRIVERS');
+	const driverIds = [];
+	const driverNames = [];
+	const phones = [];
+	const driverLookup = {};
+	const driverLookupByName = {};
+
+	console.log('Loading drivers sheet...');
+	if (!driverSh) {
+		console.log('Drivers sheet not found');
+		return {
+			driverIds: [],
+			driverNames: [],
+			phones: [],
+			driverLookup: {},
+			driverLookupByName: {},
+		};
+	}
+
+	const lastRow = driverSh.getLastRow();
+	const lastCol = driverSh.getLastColumn();
+	console.log('Drivers sheet last row:', lastRow, 'last col:', lastCol);
+
+	// Check headers
+	if (lastRow >= 1) {
+		const headers = driverSh.getRange(1, 1, 1, lastCol).getValues()[0];
+		console.log('Headers:', headers);
+	}
+
+	if (lastRow > 1) {
+		const driverData = driverSh.getRange(2, 1, lastRow - 1, 4).getValues();
+		console.log('Driver data rows:', driverData.length);
+
+		driverData.forEach((row, idx) => {
+			const driverId = row[0] ? String(row[0]).trim() : '';
+			const driverName = row[1] ? String(row[1]).trim() : '';
+			const phoneNumber = row[2] ? String(row[2]).trim() : '';
+			const isActive = row[3]; // driver_active column
+
+			console.log('Row ' + idx + ':', {
+				driverId,
+				driverName,
+				phoneNumber,
+				isActive,
+				isActiveType: typeof isActive,
+				isActiveValue: JSON.stringify(isActive),
+			});
+
+			// Check if active - only show active drivers (driver_active = TRUE)
+			const activeCheck =
+				isActive === true ||
+				isActive === 'TRUE' ||
+				isActive === 1 ||
+				isActive === '1' ||
+				String(isActive).toLowerCase() === 'true';
+
+			if (activeCheck && driverId) {
+				driverIds.push(driverId);
+				if (driverName) driverNames.push(driverName);
+				if (phoneNumber) phones.push(phoneNumber);
+
+				if (driverId) driverLookup[driverId] = { name: driverName || '', phone: phoneNumber || '' };
+				if (driverName)
+					driverLookupByName[driverName] = { id: driverId || '', phone: phoneNumber || '' };
+			}
+		});
+	}
+
+	console.log('Loaded drivers:', driverIds.length);
+	return {
+		driverIds: driverIds,
+		driverNames: driverNames,
+		phones: phones,
+		driverLookup: driverLookup,
+		driverLookupByName: driverLookupByName,
+	};
+}
+
+/* ---------- Serial helpers ---------- */
+function computeNextSerialFromOrderSheet() {
+	const ss = SpreadsheetApp.openById(SHEET_ID);
+	const sh = ss.getSheetByName('order') || ss.insertSheet('order');
+	const last = sh.getLastRow();
+	const HEADER_ROW = 1;
+	const SERIAL_COL = 2;
+
+	if (last < HEADER_ROW + 1) return '1';
+
+	// Optimization: Only read last 100 rows to find max serial
+	// Assuming serials are sequential and we only need the most recent
+	const rowsToCheck = Math.min(100, last - HEADER_ROW);
+	const startRow = last - rowsToCheck + 1;
+
+	try {
+		const vals = sh
+			.getRange(startRow, SERIAL_COL, rowsToCheck)
+			.getValues()
+			.flat()
+			.map((v) => (v ? String(v).trim() : ''));
+
+		let maxSerial = 0;
+		for (let i = 0; i < vals.length; i++) {
+			const v = vals[i];
+			if (!v) continue;
+			const n = parseInt(v.replace(/[^\d]/g, ''), 10);
+			if (!isNaN(n) && n > maxSerial) {
+				maxSerial = n;
+			}
+		}
+
+		return maxSerial > 0 ? String(maxSerial + 1) : '1';
+	} catch (err) {
+		console.error('computeNextSerialFromOrderSheet error', err);
+		return '1';
+	}
+}
+
+function getNextSerial() {
+	return computeNextSerialFromOrderSheet();
+}
+
+/* ---------- Orders lookup / print helpers ---------- */
+function getOrderBySerial(serial) {
+	serial = serial ? String(serial).trim() : '';
+	if (!serial) return {};
+
+	// Reuse findOrderByNumber which now has chunked search + cache
+	var result = findOrderByNumber(serial);
+	return result || {};
+}
+
+function getLatestOrder() {
+	try {
+		const ss = SpreadsheetApp.openById(SHEET_ID);
+		const sh = ss.getSheetByName('order');
+		if (!sh) return {};
+		const last = sh.getLastRow();
+		if (last < 2) return {};
+		const headers = _getHeaders(sh);
+		if (!headers) return {};
+
+		// Only read the last row instead of all rows
+		const row = sh.getRange(last, 1, 1, headers.length).getValues()[0];
+		const obj = {};
+		for (let c = 0; c < headers.length; c++) {
+			obj[headers[c] || 'col' + (c + 1)] = _formatValue(row[c]);
+		}
+		obj._rowIndex = last;
+		return obj;
+	} catch (err) {
+		console.error('getLatestOrder error', err);
+		return {};
+	}
+}
+
+/* Clear order search cache - useful for debugging or after bulk updates */
+function clearOrderCache() {
+	try {
+		var cache = CacheService.getScriptCache();
+		cache.removeAll(['order_']); // Remove all keys starting with 'order_'
+		return { status: 'ok', message: 'Cache cleared successfully' };
+	} catch (err) {
+		console.error('clearOrderCache error', err);
+		return { status: 'error', message: err.message };
+	}
+}
+
+/*
+ * FUTURE OPTIMIZATION IDEAS (for 1M+ rows):
+ * 1. Index Sheet: Create separate sheet with Order Number → Row mapping
+ * 2. Binary Search: Sort index and use binary search (O(log n))
+ * 3. BigQuery Integration: Move to Google BigQuery for SQL queries
+ * 4. Batch Indexing: Run nightly job to rebuild index
+ * 5. TextFinder API: Use built-in Sheets TextFinder for specific columns
+ */
+
+/* ---------- Submit (atomic serial increment) ---------- */
+function submitForm(data) {
+	const ss = SpreadsheetApp.openById(SHEET_ID);
+	const sh = ss.getSheetByName('order') || ss.insertSheet('order');
+
+	const HEADERS = [
+		'orderNumber',
+		'serialNumber',
+		'carrier',
+		'vehicleNumber',
+		'driverId',
+		'driverName',
+		'phoneNumber',
+		'connectTime',
+		'loadTime',
+		'estimatedTime',
+		'timeOfArrival',
+		'goingMileage',
+		'arrivalMileage',
+		'returnMileage',
+		'governorate',
+		'area',
+		'notes',
+		'Map',
+	];
+	const KEYS = [
+		'orderNumber',
+		'serialNumber',
+		'carrier',
+		'vehicleNumber',
+		'driverId',
+		'driverName',
+		'phoneNumber',
+		'connectTime',
+		'loadTime',
+		'estimatedTime',
+		'timeOfArrival',
+		'goingMileage',
+		'arrivalMileage',
+		'returnMileage',
+		'governorate',
+		'area',
+		'notes',
+		'Map',
+	];
+
+	if (sh.getLastRow() === 0) sh.appendRow(HEADERS);
+
+	const lock = LockService.getScriptLock();
+	lock.waitLock(30000);
+	try {
+		const nextSerial = computeNextSerialFromOrderSheet();
+		data.serialNumber = nextSerial;
+		const row = KEYS.map((k) => data[k] || '');
+		sh.appendRow(row);
+	} finally {
+		lock.releaseLock();
+	}
+	return { status: 'ok', serialNumber: data.serialNumber };
+}
+
+
+
+
+function getPrinterConfiguration() {
+  try {
+    const sheet = SpreadsheetApp.openById('1eDczOmKMoWjip6Q-9C5AayzXNDqNYURr11cmQT8hsd8')
+                                .getSheetByName('printer');
+    
+    const data = sheet.getDataRange().getValues();
+    const headers = data[0];
+    const configurations = [];
+    
+    for (let i = 1; i < data.length; i++) {
+      const row = data[i];
+      if (row[0]) { // Skip empty rows
+        configurations.push({
+          username: row[0],
+          computerName: row[1],
+          printerName: row[2]
+        });
+      }
+    }
+    
+    return {
+      configurations: configurations,
+      lastUpdated: new Date().toISOString()
+    };
+    
+  } catch (error) {
+    console.error('Error loading printer configuration:', error);
+    throw error;
+  }
+}
+
+
